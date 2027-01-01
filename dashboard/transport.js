@@ -36,6 +36,11 @@ export function mountSurface(host, template, styles, hooks) {
   };
   const local = {
     matchMedia:query=>owner.defaultView.matchMedia(query),
+    observeSize(node,notify) {
+      const resize=new owner.defaultView.ResizeObserver(notify);
+      resize.observe(node);
+      signal.addEventListener("abort",()=>resize.disconnect(),{once:true});
+    },
     t3Desk: Object.freeze({
       call(method,params={}) {
         if(signal.aborted || !["snapshot","detail","open","dispatch","close","reconcile","families","older"].includes(method))

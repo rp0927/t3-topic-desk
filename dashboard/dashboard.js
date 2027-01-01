@@ -18,7 +18,8 @@ export function startDashboard(document, window) {
   const pageSize=100;
   const state = {
     rowLimit:pageSize, renderDay:"", panel:null,
-    view:"chats", folded:false, parents:new Map(), children:new Map(), depths:new Map(),
+    view:"chats", parents:new Map(), children:new Map(), depths:new Map(),
+    folded:new Set(), branches:new Set(), obscured:0, trail:[], term:"",
     familyScope:null, familyRequest:null, familyResult:null, olderBusy:false,
     data: null, projects: new Map(), threads: new Map(), scope: "", filter: "all",
     visible: [], selected: null, detail: null, detailError: "", snapshotError: "",
@@ -205,7 +206,7 @@ export function startDashboard(document, window) {
     state.panel=null;
     byId(key+"-panel").hidden=true;
     const trigger=byId(key+"-toggle");
-    trigger.setAttribute("aria-expanded","false");
+    if (key!=="width") trigger.setAttribute("aria-expanded","false");
     if(refocus) trigger.focus({preventScroll:true});
   }
 
@@ -214,9 +215,108 @@ export function startDashboard(document, window) {
     closePanel();
     if(previous===key) return;
     state.panel=key;
-    byId(key+"-toggle").setAttribute("aria-expanded","true");
+    if (key!=="width") byId(key+"-toggle").setAttribute("aria-expanded","true");
     byId(key+"-panel").hidden=false;
-    byId(key+"-close").focus({preventScroll:true});
+    byId(key==="width" ? "width-range" : key+"-close").focus({preventScroll:true});
+  }
+
+  // This preference belongs to the current desk. Never overwrite T3's sidebar
+  // width or turn a temporary viewport clamp into a new user choice.
+  function setupDivider() {
+    const panes=byId("desk-panes"), handle=byId("width-toggle"), range=byId("width-range");
+    const lower=264;
+    let preferred=null,drag=null,blockClick=false;
+    const bounds=()=>{
+      const width=panes.getBoundingClientRect().width;
+      const upper=Math.max(lower,Math.min(520,Math.floor(width*.48),Math.floor(width-408)));
+      return {upper,normal:Math.min(374,Math.max(278,Math.round(width*.26)))};
+    };
+    const clamp=(n,limits)=>Math.max(lower,Math.min(limits.upper,Math.round(n)));
+    function paint(limits=bounds()) {
+      const value=clamp(preferred ?? limits.normal,limits);
+      const px=value+"px";
+      panes.style.setProperty("--queue-width",px);
+      handle.setAttribute("aria-valuemax",String(limits.upper));
+      handle.setAttribute("aria-valuenow",String(value));
+      handle.setAttribute("aria-valuetext",px);
+      range.max=String(limits.upper);
+      range.value=String(value);
+      byId("width-value").textContent=px;
+    }
+    function finish(commit) {
+      if (!drag) return;
+      const pending=drag;
+      drag=null;
+      blockClick=pending.moved || !commit;
+      if (!commit) preferred=pending.original;
+      handle.removeAttribute("data-resizing");
+      if (handle.hasPointerCapture?.(pending.id)) handle.releasePointerCapture(pending.id);
+      paint();
+    }
+    handle.addEventListener("pointerdown",event=>{
+      if (event.isPrimary===false || event.button!==0 || drag) return;
+      blockClick=false;
+      const limits=bounds();
+      drag={id:event.pointerId,x:event.clientX,original:preferred,
+        width:clamp(preferred ?? limits.normal,limits),limits,moved:false};
+      handle.focus({preventScroll:true});
+      handle.setPointerCapture?.(event.pointerId);
+    });
+    handle.addEventListener("pointermove",event=>{
+      if (!drag || drag.id!==event.pointerId) return;
+      const delta=event.clientX-drag.x;
+      if (!drag.moved && Math.abs(delta)<4) return;
+      if (!drag.moved) {
+        if (state.panel==="width") closePanel();
+        handle.setAttribute("data-resizing","");
+        drag.moved=true;
+      }
+      preferred=clamp(drag.width+delta,drag.limits);
+      paint(drag.limits);
+    });
+    handle.addEventListener("pointerup",event=>{if (drag?.id===event.pointerId) finish(true);});
+    for (const type of ["pointercancel","lostpointercapture"]) {
+      handle.addEventListener(type,event=>{if (drag?.id===event.pointerId) finish(false);});
+    }
+    handle.addEventListener("click",event=>{
+      if (!blockClick || event.detail===0) {paint();togglePanel("width");}
+      blockClick=false;
+    });
+    handle.addEventListener("keydown",event=>{
+      if (event.isComposing || state.composing || event.keyCode===229 || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (drag) {
+        if (event.key==="Escape") {event.preventDefault();event.stopPropagation();finish(false);}
+        return;
+      }
+      const limits=bounds();
+      const value=clamp(preferred ?? limits.normal,limits);
+      const step=event.shiftKey ? 40 : 12;
+      switch (event.key) {
+        case "ArrowLeft": preferred=clamp(value-step,limits);break;
+        case "ArrowRight": preferred=clamp(value+step,limits);break;
+        case "Home": preferred=lower;break;
+        case "End": preferred=limits.upper;break;
+        case "Enter": preferred=null;break;
+        case " ": if (!event.repeat) togglePanel("width");break;
+        default: return;
+      }
+      event.preventDefault();event.stopPropagation();
+      paint(limits);
+    });
+    range.addEventListener("input",()=>{
+      const limits=bounds();
+      if (Number.isFinite(Number(range.value))) preferred=clamp(Number(range.value),limits);
+      paint(limits);
+    });
+    byId("width-reset").addEventListener("click",()=>{preferred=null;paint();range.focus({preventScroll:true});});
+    byId("width-close").addEventListener("click",()=>closePanel(true));
+    window.observeSize?.(panes,()=>{
+      if (drag) finish(false);
+      if (state.panel==="width" && window.matchMedia?.("(max-width: 760px)").matches) closePanel();
+      paint();
+    });
+    window.addEventListener("pagehide",()=>finish(false));
+    paint();
   }
 
   function usePane(pane,focus=false) {
@@ -491,6 +591,41 @@ export function startDashboard(document, window) {
     return result;
   }
 
+  function expandAncestors(thread) {
+    const visited=new Set();
+    for (let parent=state.parents.get(thread?.threadId);parent && !visited.has(parent.threadId);parent=state.parents.get(parent.threadId)) {
+      visited.add(parent.threadId);
+      state.folded.delete(parent.threadId);
+    }
+  }
+
+  // Only fold real edges of the rendered tree. Filtered results stay reachable,
+  // including orphans and cyclic snapshots where raw parent links can loop.
+  function filterBranches(tree,enabled) {
+    state.branches.clear();
+    state.obscured=0;
+    if (!enabled) return tree;
+    const visible=[];
+    let cutoff=Infinity;
+    for (let i=0;i<tree.length;i++) {
+      const item=tree[i];
+      const depth=state.depths.get(item.threadId) ?? 0;
+      const hasChildren=(state.depths.get(tree[i+1]?.threadId) ?? -1)>depth;
+      if (hasChildren) state.branches.add(item.threadId);
+      if (depth>cutoff) {state.obscured++;continue;}
+      visible.push(item);
+      cutoff=hasChildren && state.folded.has(item.threadId) ? depth : Infinity;
+    }
+    return visible;
+  }
+
+  function toggleBranch(id) {
+    if (!state.branches.has(id)) return;
+    if (state.folded.has(id)) state.folded.delete(id);
+    else state.folded.add(id);
+    applyFilters(false,null,true);
+  }
+
   function taskSummary(thread) {
     const children=state.children.get(thread.threadId) || [];
     if (!children.length) return "";
@@ -562,10 +697,10 @@ export function startDashboard(document, window) {
 
   function chooseView(view) {
     if (!Object.hasOwn(viewLabels,view) || !state.data) return;
+    state.trail=[];
     const previous=current();
     state.view=view;
     usePane("list");
-    state.folded=false;
     state.filter="all";
     byId("search").value="";
     const parent = view==="chats" && isWorker(previous) ? state.parents.get(previous.threadId) : null;
@@ -629,6 +764,7 @@ export function startDashboard(document, window) {
     const node = button("", "thread", () => {
       const target=state.threads.get(node.dataset.threadId);
       if (!target) return;
+      if (target.threadId!==current()?.threadId) state.trail=[];
       selectThread(target);
       usePane("reading",true);
     });
@@ -640,7 +776,60 @@ export function startDashboard(document, window) {
     const branch=element("span","branch-count");
     branch.append(icon("branch"),element("span","branch-value"));
     node.append(element("span","thread-parent"),element("span","thread-title"),stamp(null),identity,meta,element("span","thread-family sr-only"),branch);
-    return node;
+    const entry=element("div","thread-entry");
+    entry.dataset.key=thread.threadId;
+    entry.append(node);
+    return entry;
+  }
+
+  function paintBranch(node,thread,summary,value,tone) {
+    const entry=node.parentElement;
+    let trigger=entry.querySelector(".branch-switch");
+    if (!state.branches.has(thread.threadId)) {
+      if (trigger) {
+        if (trigger===document.activeElement) node.focus({preventScroll:true});
+        trigger.remove();
+      }
+      return;
+    }
+    if (!trigger) {
+      trigger=button("","branch-switch",()=>toggleBranch(thread.threadId));
+      trigger.append(element("span","branch-number"),icon("next"));
+      trigger.setAttribute("aria-keyshortcuts","ArrowLeft ArrowRight");
+      entry.append(trigger);
+    }
+    const expanded=!state.folded.has(thread.threadId);
+    const action=expanded ? "하위 작업 접기" : "하위 작업 펼치기";
+    const caption=[action,titleOf(thread),summary].join(" · ");
+    if (trigger.getAttribute("aria-label")!==caption) {
+      trigger.setAttribute("aria-label",caption);
+      trigger.title=caption+(expanded?" (←)":" (→)");
+    }
+    if (trigger.getAttribute("aria-expanded")!==String(expanded)) trigger.setAttribute("aria-expanded",String(expanded));
+    if (trigger.dataset.tone!==tone) trigger.dataset.tone=tone;
+    const number=trigger.querySelector(".branch-number");
+    if (number.textContent!==value) number.textContent=value;
+  }
+
+  const highlights=new WeakMap();
+  let segments;
+  function titleParts(name,term) {
+    if (!term) return [name];
+    const offset=fold(name).indexOf(term);
+    if (offset<0) return [name];
+    // The index is normalized for comparison, while the visible text stays in
+    // its original spelling. Avoid slicing through Hangul clusters or emoji.
+    segments ??=new Intl.Segmenter("ko",{granularity:"grapheme"});
+    let seen=0,first=-1;
+    for (const {segment,index} of segments.segment(name)) {
+      seen+=fold(segment).length;
+      if (first<0 && seen>offset) first=index;
+      if (seen>=offset+term.length && first>=0) {
+        const end=index+segment.length;
+        return [name.slice(0,first),element("mark","title-hit",name.slice(first,end)),name.slice(end)];
+      }
+    }
+    return [name];
   }
 
   function updateRow(node, thread, selected) {
@@ -674,6 +863,9 @@ export function startDashboard(document, window) {
       branch.querySelector(".branch-value").textContent=waiting ? "결정 "+count(waiting) :
         issues ? "오류·중단 "+count(issues) : count(done)+"/"+count(jobs.length);
     }
+    if (summary || node.parentElement.children.length>1) {
+      paintBranch(node,thread,summary,branch.querySelector(".branch-value").textContent,branch.dataset.tone);
+    }
     const duplicate=String(state.duplicateTitles.has(fold(name)));
     if(node.dataset.ambiguous!==duplicate) node.dataset.ambiguous=duplicate;
     const meta = node.querySelector(".thread-meta");
@@ -682,8 +874,10 @@ export function startDashboard(document, window) {
     const crossProject=parent && thread.projectId!==parent.projectId;
     const location=!state.scope && state.projects.size>1 && (!parent || crossProject) ? projectName(thread.projectId) : "";
     const info=[...prefix,location,isWorker(thread) && modelName(thread.model)].filter(Boolean).join(" · ");
-    if (label.textContent !== name || Boolean(label.querySelector("svg")) !== Boolean(thread.pinned)) {
-      label.replaceChildren(...(thread.pinned ? [icon("pin"), name] : [name]));
+    if (label.textContent !== name || Boolean(label.querySelector("svg")) !== Boolean(thread.pinned) ||
+        highlights.get(label)!==state.term) {
+      label.replaceChildren(...(thread.pinned ? [icon("pin")] : []),...titleParts(name,state.term));
+      highlights.set(label,state.term);
     }
     const environment = node.querySelector(".thread-environment");
     const id = node.querySelector(".thread-id");
@@ -715,9 +909,9 @@ export function startDashboard(document, window) {
   function paintRows(keepPosition) {
     const root = byId("threads");
     const focus = document.activeElement;
-    const focusedRow = root.contains(focus) ? focus.dataset.threadId : null;
+    const focusedRow = root.contains(focus) ? focus.closest(".thread-entry")?.dataset.key : null;
     const scroll = root.scrollTop;
-    const rows = new Map([...root.children].map(node => [node.dataset.threadId, node]));
+    const rows = new Map([...root.children].map(node => [node.dataset.key, node]));
     if (!keepPosition) state.rowLimit=pageSize;
     const selectedAt=state.visible.findIndex(t=>t.threadId===state.selected?.threadId);
     if (selectedAt>=state.rowLimit) state.rowLimit=Math.ceil((selectedAt+1)/pageSize)*pageSize;
@@ -726,19 +920,22 @@ export function startDashboard(document, window) {
     const focusId = visibleIds.has(focusedRow) ? focusedRow :
       visibleIds.has(state.selected?.threadId) ? state.selected.threadId : state.visible[0]?.threadId;
     let slot = root.firstElementChild;
-    for (const thread of shown) {
-      const id = thread.threadId;
-      const node = rows.get(id) || createRow(thread);
+    for (let i=0;i<shown.length;i++) {
+      const thread=shown[i], id=thread.threadId;
+      const entry = rows.get(id) || createRow(thread);
       rows.delete(id);
-      updateRow(node, thread, id === state.selected?.threadId);
-      const tabIndex=id===focusId ? 0 : -1;
-      if (node.tabIndex!==tabIndex) node.tabIndex=tabIndex;
-      if (slot !== node) root.insertBefore(node, slot);
-      slot = node.nextElementSibling;
+      const depth=state.depths.get(id);
+      const line=depth && depth===state.depths.get(shown[i+1]?.threadId) &&
+        state.parents.get(id)===state.parents.get(shown[i+1]?.threadId) ? String(Math.min(3,depth)) : "";
+      if (entry.dataset.line!==line) entry.dataset.line=line;
+      updateRow(entry.firstElementChild, thread, id === state.selected?.threadId);
+      setRowTabStop(entry,id===focusId);
+      if (slot !== entry) root.insertBefore(entry, slot);
+      slot = entry.nextElementSibling;
     }
     for (const row of rows.values()) row.remove();
     if (focusedRow && (!focus.isConnected || document.activeElement !== focus)) {
-      (root.querySelector('[tabindex="0"]') || byId("search")).focus({ preventScroll: true });
+      (focus.isConnected ? focus : root.querySelector('[tabindex="0"]') || byId("search")).focus({ preventScroll: true });
     }
     root.scrollTop = keepPosition ? scroll : 0;
     const empty = !state.visible.length;
@@ -753,12 +950,17 @@ export function startDashboard(document, window) {
     const left=state.visible.length-shown.length;
     more.hidden=!left;
     more.textContent=left ? "다음 "+count(Math.min(pageSize,left))+"건 보기" : "";
-    byId("match-count").textContent=state.projects.size && (left || filtered || (state.folded && !byId("fold-children").hidden))
-      ? (left ? count(shown.length)+" / " : "")+count(state.visible.length)+"건 표시" : "";
+    const label=state.projects.size && (left || filtered) ?
+      (left ? count(shown.length)+" / " : "")+count(state.visible.length)+"건" : "";
+    const counter=byId("match-count");
+    if (counter.textContent!==label) {
+      counter.textContent=label;
+      counter.title=left ? "현재 보이는 항목 / 조건에 맞는 전체 항목" : "조건에 맞는 항목";
+    }
     state.renderDay=new Date().toDateString();
   }
 
-  function applyFilters(automatic = false, requested = null) {
+  function applyFilters(automatic = false, requested = null, keepPosition = false, restore = false) {
     if (!state.data) return;
     const rows = viewRows();
     const names=new Set();
@@ -770,6 +972,7 @@ export function startDashboard(document, window) {
     }
     paintStats(rows);
     const query = fold(byId("search").value);
+    state.term=query;
     const matches = rows.filter(thread => {
       if (state.filter !== "all" && phase(thread)[0] !== state.filter) return false;
       return !query || fold([thread.title, thread.groupName, thread.model, projectName(thread.projectId),
@@ -790,26 +993,41 @@ export function startDashboard(document, window) {
     });
     const tree=orderedTasks(matches);
     const canFold=state.view==="tasks" && !query && state.filter==="all" && state.parents.size>0;
+    state.visible=filterBranches(tree,canFold);
     const foldButton=byId("fold-children");
-    foldButton.hidden=!canFold;
-    foldButton.setAttribute("aria-expanded",String(!state.folded));
-    const collapseText=state.folded ? "하위 펼치기" : "하위 접기";
+    foldButton.hidden=!state.branches.size;
+    const allOpen=!state.obscured;
+    foldButton.setAttribute("aria-expanded",String(allOpen));
+    const collapseText=allOpen ? "하위 접기" : "하위 펼치기 · "+count(state.obscured)+"건 접힘";
+    const folded=allOpen ? "" : count(state.obscured);
+    if (foldButton.dataset.count!==folded) foldButton.dataset.count=folded;
     if(foldButton.title!==collapseText) {
       foldButton.title=collapseText;
       foldButton.setAttribute("aria-label",collapseText);
-      foldButton.replaceChildren(icon(state.folded?"unfold":"fold"));
+      foldButton.replaceChildren(icon(allOpen?"fold":"unfold"));
     }
-    state.visible=canFold && state.folded ? tree.filter(row=>!state.depths.get(row.threadId)) : tree;
     const previous = state.selected;
     const stillVisible = state.visible.find(thread => thread.threadId === previous?.threadId);
     // A poll can remove the chosen row from a filter. Never silently retarget a reply.
-    const next = requested || stillVisible || (automatic && previous ? current() || previous : state.visible[0]);
+    let anchor=requested || stillVisible;
+    if (!anchor && !automatic && state.obscured && previous && state.depths.has(previous.threadId)) {
+      // Collapsing a branch containing the current selection moves to its nearest
+      // visible ancestor. Never redirect a reply merely because data refreshed.
+      const available=new Set(state.visible.map(row=>row.threadId));
+      let item=previous;
+      for (let i=0;i<tree.length && item && !anchor;i++) {
+        item=state.parents.get(item.threadId);
+        if (available.has(item?.threadId)) anchor=item;
+      }
+    }
+    const next = restore ? state.visible.find(item=>item.threadId===requested?.threadId) :
+      anchor || (automatic && previous ? current() || previous : state.visible[0]);
     if (next?.threadId !== previous?.threadId) selectThread(next, false);
     else {
       state.selected = next || null;
       paintDetailHeader();
     }
-    paintRows(automatic);
+    paintRows(automatic || keepPosition);
   }
 
   function selectThread(thread, repaint = true) {
@@ -836,11 +1054,92 @@ export function startDashboard(document, window) {
     if (thread) readDetail();
   }
 
+  function lastLocation() {
+    while (state.trail.length) {
+      const saved=state.trail.at(-1);
+      const thread=state.threads.get(saved.id);
+      if (saved.scope===state.scope && thread && thread.projectId===saved.project && state.projects.has(saved.project)) return saved;
+      state.trail.pop();
+    }
+    return null;
+  }
+
+  function paintReturn() {
+    const saved=lastLocation();
+    const back=byId("return-location");
+    back.hidden=!saved;
+    if (!saved) {
+      back.removeAttribute("title");
+      back.removeAttribute("aria-label");
+      back.dataset.parent="false";
+      byId("return-label").textContent="이전 보기";
+      return;
+    }
+    const target=state.threads.get(saved.id);
+    const label=saved.query ? "검색으로" : saved.filter!=="all" ? "필터로" : "이전 보기";
+    const item=current();
+    const sameParent=saved.id===(state.parents.get(item?.threadId)?.threadId || item?.parentThreadId);
+    const title=[label+" 돌아가기",viewLabels[saved.view],sameParent && "상위 대화",titleOf(target)].filter(Boolean).join(" · ");
+    back.dataset.parent=String(sameParent);
+    byId("return-label").textContent=sameParent ?
+      ((saved.query || saved.filter!=="all" ? label : "상위 대화")+" · "+titleOf(target)) : label;
+    back.title=title+" (Alt+←)";
+    back.setAttribute("aria-label",title);
+  }
+
+  // Keep the navigation trail inside the open desk. It contains scoped keys
+  // and list state, never response text, execution parameters or credentials.
+  function rememberLocation(destination) {
+    const source=current();
+    if (!source || source.threadId===destination || !state.visible.some(t=>t.threadId===source.threadId)) return;
+    const tasks=byId("tasks");
+    state.trail.push({id:source.threadId,project:source.projectId,scope:state.scope,view:state.view,
+      filter:state.filter,query:byId("search").value,folded:new Set(state.folded),
+      scroll:byId("threads").scrollTop,limit:state.rowLimit,details:tasks.open,detailScroll:tasks.scrollTop,
+      nearChild:document.activeElement?.dataset?.childId || "",fromParent:document.activeElement===byId("parent-thread")});
+    if (state.trail.length>8) state.trail.shift();
+  }
+
+  function returnToLocation() {
+    const saved=lastLocation();
+    if (!saved || state.closing || state.dispatch) return;
+    state.trail.pop();
+    closePanel();
+    state.view=saved.view;
+    state.filter=saved.filter;
+    state.folded=saved.folded;
+    state.rowLimit=saved.limit;
+    byId("search").value=saved.query;
+    applyFilters(false,state.threads.get(saved.id),true,true);
+    const list=byId("threads");
+    list.scrollTop=saved.scroll;
+    const target=current();
+    if (!target) {
+      // The task may have finished and left a status filter during the detour.
+      // Return to the filtered queue without silently targeting another reply.
+      byId("no-selection-title").textContent="이전 대화의 상태가 바뀌었습니다";
+      byId("no-selection-hint").textContent="목록에서 확인할 대화를 선택하세요.";
+      usePane("list");
+      byId("search").focus({preventScroll:true});
+      return;
+    }
+    const tasks=byId("tasks");
+    tasks.open=Boolean(saved.details && !state.editors.size && !tasks.hidden);
+    usePane("reading");
+    tasks.scrollTop=saved.detailScroll;
+    const action=tasks.open && saved.nearChild && [...byId("task-list").querySelectorAll("button")]
+      .find(n=>n.dataset.childId===saved.nearChild);
+    const parent=byId("parent-thread");
+    (action || (saved.fromParent && !parent.hidden && parent) || byId("detail-title")).focus({preventScroll:true});
+  }
+
   function revealThread(id) {
     const target = state.threads.get(id);
     if (!target) return;
     if (state.scope && state.scope !== target.projectId) return;
-    state.folded=false;
+    if (lastLocation()?.id===id) {returnToLocation();return;}
+    rememberLocation(id);
+    expandAncestors(target);
     if ((state.view==="chats" && isWorker(target)) || (state.view==="children" && !isWorker(target))) state.view="tasks";
     state.filter = "all";
     byId("search").value = "";
@@ -914,12 +1213,15 @@ export function startDashboard(document, window) {
       jump.setAttribute("aria-label", jump.textContent + " · " + jump.title);
       const name = [child.projectId !== thread.projectId && projectLabel(state.projects.get(child.projectId)),
         titleOf(child),state.duplicateTitles.has(fold(titleOf(child))) && shortId(localId(child))].filter(Boolean).join(" · ");
+      jump.append(icon("next"));
       const caption=element("span","worker-title",name);
       caption.title=[titleOf(child),child.model].filter(Boolean).join(" · ");
       item.append(badge,caption,element("span","worker-model",modelName(child.model)),jump);
       return item;
     });
-    const completed = [...workers.values()].filter(child => phase(child)[0] === "completed").length;
+    const progress={completed:0,running:0,decision:0,issue:0,idle:0};
+    for (const item of workers.values()) progress[phase(item)[0]]++;
+    const completed=progress.completed;
     const summary = [workers.size && "하위 작업 " + count(workers.size) + "건",
       completed && "완료 " + count(completed) + "건", other.length && "진행 중인 작업 " + count(other.length) + "건",
       outside && "다른 프로젝트의 하위 작업 " + count(outside) + "건"];
@@ -936,20 +1238,30 @@ export function startDashboard(document, window) {
     byId("tasks").hidden = !children.length;
     const finishedFraction=workers.size ? Math.round(completed/workers.size*100) : 0;
     byId("tasks").dataset.complete=String(finishedFraction===100);
-    if (byId("tasks").style?.setProperty)
-      byId("tasks").style.setProperty("--worker-progress",finishedFraction+"%");
     const totals=summary.filter(Boolean).join(" · ");
     const summaryNode=byId("tasks-summary");
     const completedText=workers.size ? count(completed)+"/"+count(workers.size)+" 완료" : "";
     const main=workers.size ? "하위 작업" : "진행 중인 작업";
-    const attention=[...workers.values()].filter(child=>phase(child)[0]==="decision").length;
-    const problems=[...workers.values()].filter(child=>phase(child)[0]==="issue").length;
+    const attention=progress.decision;
+    const problems=progress.issue;
     const extra=[attention && "결정 대기 "+count(attention),problems && "오류·중단 "+count(problems),
       other.length && (workers.size ? "별도 진행 " : "")+count(other.length)+"건",
       outside && "범위 밖 "+count(outside)+"건"].filter(Boolean).join(" · ");
     const meter=element("span","worker-meter");
+    meter.setAttribute("aria-hidden","true");
+    const stages={completed:"완료",running:"실행 중",decision:"결정 대기",issue:"오류·중단",idle:"대기"};
+    const stageText=[];
+    for (const [key,label] of Object.entries(stages)) {
+      if (!progress[key]) continue;
+      const part=element("span","meter-part");
+      part.dataset.tone=key;
+      part.style.setProperty("--units",String(progress[key]));
+      meter.append(part);
+      stageText.push(label+" "+count(progress[key])+"건");
+    }
+    meter.title=stageText.join(" · ");
     summaryNode.dataset.priority=attention?"decision":problems?"issue":"normal";
-    summaryNode.setAttribute("aria-label",[totals,attention&&"결정 대기 "+attention+"건",problems&&"오류·중단 "+problems+"건"].filter(Boolean).join(" · "));
+    summaryNode.setAttribute("aria-label",[summary[0],...stageText,...summary.slice(2)].filter(Boolean).join(" · "));
     meter.hidden=!workers.size;
     summaryNode.replaceChildren(element("span","sr-only",totals),icon("next"),icon("branch"),
       element("span","task-caption",main),meter,element("span","task-total",completedText),element("span","task-extra",extra));
@@ -974,9 +1286,11 @@ export function startDashboard(document, window) {
 
   function paintDetailHeader() {
     const thread = state.selected;
+    paintReturn();
     byId("detail").hidden = !thread;
     byId("no-selection").hidden = !!thread;
     if (!thread) {
+      syncActions();
       byId("no-selection-title").textContent = "선택한 대화가 없습니다";
       byId("no-selection-hint").textContent = state.projects.size
         ? "목록에서 대화를 선택하거나 새 작업을 시작하세요." : "연결된 프로젝트를 확인해 주세요.";
@@ -1631,6 +1945,7 @@ export function startDashboard(document, window) {
     state.snapshotError = "";
     state.projects = new Map(data.projects.map(project => [project.id, project]));
     state.threads = new Map(data.threads.map(thread => [thread.threadId, thread]));
+    for (const id of state.folded) if (!state.threads.has(id)) state.folded.delete(id);
     if (!unchanged) indexIdentities(data);
     const choices = [...state.projects].map(([id, project]) => [id, projectLabel(project)]);
     if (state.scope && !state.projects.has(state.scope)) {
@@ -1710,6 +2025,8 @@ export function startDashboard(document, window) {
     if (state.scope !== id) {
       closeEditor("new",false);
       state.familyResult=null;
+      state.folded.clear();
+      state.trail=[];
     }
     state.scope = id;
     byId("project").value = id;
@@ -1789,22 +2106,47 @@ export function startDashboard(document, window) {
     }
   }
 
+  function setRowTabStop(entry,active) {
+    const tab=active ? 0 : -1;
+    for (const control of entry.children) {
+      if (control.tabIndex!==tab) control.tabIndex=tab;
+    }
+  }
+
   function moveRow(event) {
-    const from = event.target.closest(".thread");
-    if (!from || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    if (event.defaultPrevented || event.isComposing || event.keyCode===229 || state.composing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const from=event.target.closest(".thread-entry");
+    if (!from) return;
+    const list=byId("threads");
+    const id=from.dataset.key;
+    let next;
+    if (event.key==="ArrowLeft" || event.key==="ArrowRight") {
+      const left=event.key==="ArrowLeft";
+      if (state.branches.has(id) && left!==state.folded.has(id)) {
+        event.preventDefault();
+        if (!event.repeat) toggleBranch(id);
+        return;
+      }
+      if (left && state.depths.get(id)) {
+        const parent=state.parents.get(id);
+        next=[...list.children].find(entry=>entry.dataset.key===parent?.threadId);
+      } else if (!left && state.branches.has(id)) {
+        if (!from.nextElementSibling) growRows();
+        next=from.nextElementSibling;
+      }
+    } else if (["ArrowUp","ArrowDown","Home","End"].includes(event.key)) {
+      if (event.key==="End") growRows(state.visible.length);
+      else if (event.key==="ArrowDown" && !from.nextElementSibling) growRows();
+      next={ArrowUp:from.previousElementSibling,ArrowDown:from.nextElementSibling,
+        Home:list.firstElementChild,End:list.lastElementChild}[event.key];
+    } else return;
     event.preventDefault();
-    const list = byId("threads");
-    if (event.key==="End") growRows(state.visible.length);
-    else if (event.key==="ArrowDown" && !from.nextElementSibling) growRows();
-    const next = {
-      ArrowUp: from.previousElementSibling, ArrowDown: from.nextElementSibling,
-      Home: list.firstElementChild, End: list.lastElementChild
-    }[event.key];
     if (!next) return;
-    from.tabIndex = -1;
-    next.tabIndex = 0;
-    next.focus({ preventScroll: true });
-    next.scrollIntoView({ block: "nearest" });
+    setRowTabStop(from,false);
+    setRowTabStop(next,true);
+    next.firstElementChild.focus({preventScroll:true});
+    next.scrollIntoView({block:"nearest"});
   }
 
   function keydown(event) {
@@ -1846,6 +2188,14 @@ export function startDashboard(document, window) {
       else requestLeave();
       return;
     }
+    if (event.altKey && !modifier && !event.shiftKey && event.key==="ArrowLeft" &&
+        !editor && !state.panel && !state.dispatch && !state.editors.size && !event.repeat &&
+        !target.closest("input,textarea,select,[contenteditable]") && lastLocation()) {
+      event.preventDefault();
+      event.stopPropagation();
+      returnToLocation();
+      return;
+    }
     if (event.altKey || !modifier || state.dispatch || event.repeat) return;
     if (event.key === "Enter" && editor) {
       event.preventDefault();
@@ -1867,6 +2217,7 @@ export function startDashboard(document, window) {
       document.documentElement.dataset.t3Theme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
     usePane("list");
+    setupDivider();
     for(const key of ["identity","quota"]) {
       byId(key+"-toggle").addEventListener("click",()=>togglePanel(key));
       byId(key+"-close").addEventListener("click",()=>closePanel(true));
@@ -1897,19 +2248,14 @@ export function startDashboard(document, window) {
     byId("load-older").addEventListener("click",loadOlder);
     byId("load-families").addEventListener("click",loadFamilies);
     byId("fold-children").addEventListener("click",()=>{
-      state.folded=!state.folded;
-      let anchor=current();
-      const visited=new Set();
-      while(state.folded && anchor && state.depths.get(anchor.threadId) && !visited.has(anchor.threadId)) {
-        visited.add(anchor.threadId);
-        anchor=state.parents.get(anchor.threadId);
-      }
-      applyFilters(false,anchor);
+      state.folded=state.obscured ? new Set() : new Set(state.branches);
+      applyFilters(false,null,true);
       byId("threads").querySelector('[aria-current="true"]')?.scrollIntoView({block:"nearest"});
     });
     byId("detail-project").addEventListener("click", () => {
       if (current()) selectProject(current().projectId);
     });
+    byId("return-location").addEventListener("click",returnToLocation);
     byId("parent-thread").addEventListener("click", () => {
       const thread = current();
       const parent = state.parents.get(thread?.threadId) || state.threads.get(thread?.parentThreadId);
@@ -1921,7 +2267,7 @@ export function startDashboard(document, window) {
     byId("load-rows").addEventListener("click",()=>{
       const at=state.rowLimit;
       growRows();
-      const first=byId("threads").children[at];
+      const first=byId("threads").children[at]?.firstElementChild;
       first?.focus({preventScroll:true});
       first?.scrollIntoView({block:"nearest"});
     });
@@ -1932,12 +2278,13 @@ export function startDashboard(document, window) {
     byId("stats").addEventListener("click", event => {
       const trigger = event.target.closest("button[data-filter]");
       if (!trigger || trigger.disabled) return;
+      state.trail=[];
       state.filter = state.filter===trigger.dataset.filter ? "all" : trigger.dataset.filter;
       usePane("list");
       applyFilters();
     });
     byId("search").addEventListener("input", event => {
-      if (!event.isComposing && !state.composing) applyFilters();
+      if (!event.isComposing && !state.composing) {state.trail=[];applyFilters();}
     });
     byId("search").addEventListener("keydown", event => {
       if (event.isComposing || state.composing || event.keyCode === 229) return;
@@ -1947,6 +2294,7 @@ export function startDashboard(document, window) {
       }
     });
     byId("reset-filter").addEventListener("click", () => {
+      state.trail=[];
       state.filter = "all";
       byId("search").value = "";
       applyFilters();
@@ -1976,7 +2324,7 @@ export function startDashboard(document, window) {
     document.addEventListener("compositionstart", () => { state.composing = true; });
     document.addEventListener("compositionend", event => {
       state.composing = false;
-      if (event.target === byId("search")) applyFilters();
+      if (event.target === byId("search")) {state.trail=[];applyFilters();}
     });
     document.addEventListener("keydown", keydown);
     document.addEventListener("visibilitychange", () => {

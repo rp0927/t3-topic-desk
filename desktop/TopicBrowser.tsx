@@ -62,12 +62,26 @@ function StateTag({row,attention}:{row:ViewRow; attention:string | undefined}) {
 
 // The host and the buttons use one projection. A collapsed or filtered thread
 // must not keep a number, become a range anchor, or receive Next/Previous.
-export function useTopicBrowserModel(rows: Props["rows"], managed: Props["managed"]) {
-  const [filter,setFilter]=useState<Filter>("all");
-  const [query,setQuery]=useState("");
-  const [searching,setSearching]=useState(false);
+function useTopicExpansion() {
   const [folds,setFolds]=useState<ReadonlyMap<string,boolean>>(()=>new Map());
   const [activeOverride,setActiveOverride]=useState<string|null>(null);
+  return {folds,setFolds,activeOverride,setActiveOverride};
+}
+
+export function useTopicBrowserModel(rows: Props["rows"], managed: Props["managed"]) {
+  const [filter,setFilter]=useState<Filter>("all");
+  const [query,setTerm]=useState("");
+  const [searching,setSearching]=useState(false);
+  // Searching is a temporary projection. Closing or clearing it must not
+  // reset a collapsed current topic, or pin a search-only expansion.
+  const browsing=useTopicExpansion();
+  const results=useTopicExpansion();
+  const {folds,setFolds,activeOverride,setActiveOverride}=query.trim() ? results : browsing;
+  const setQuery=(value:string)=>{
+    setTerm(value);
+    results.setFolds(new Map());
+    results.setActiveOverride(null);
+  };
   const [topicView]=useState(createTopicView);
   const {groups,counts,matches}=topicView(rows,managed,filter,query);
   const current=rows.find(row=>row.current)?.id ?? null;
@@ -95,6 +109,7 @@ export function TopicPanel({
   const {filter,setFilter,query,setQuery,searching,setSearching,setFolds,setActiveOverride,
     groups,counts,matches,current,expanded,fullyOpen,toggle}=model;
   const searchButton=useRef<HTMLButtonElement>(null);
+  const searchField=useRef<HTMLInputElement|null>(null);
   const focusSearchOnOpen=useRef(false);
   function clearSearch() {
     setQuery("");setSearching(false);
@@ -109,16 +124,24 @@ export function TopicPanel({
       else onList();
       return;
     }
+    if (e.target===searchField.current && ["ArrowDown","Enter"].includes(e.key)) {
+      e.preventDefault();e.stopPropagation();
+      if (e.repeat) return;
+      const target=e.currentTarget.querySelector<HTMLButtonElement>(".tp-thread") ??
+        e.currentTarget.querySelector<HTMLButtonElement>(".tp-heading");
+      target?.focus();
+      return;
+    }
     if (!(e.target instanceof HTMLButtonElement) || !e.target.dataset.tpRow) return;
     const elements=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-tp-row]"));
     const i=elements.indexOf(e.target);
     const section=e.target.closest<HTMLElement>("[data-tp-section]");
     const header=section?.querySelector<HTMLButtonElement>(".tp-heading");
-    let focus: HTMLButtonElement | undefined | null;
+    let focus: HTMLElement | undefined | null;
     switch(e.key) {
       case "Home": focus=elements[0];break;
       case "End": focus=elements.at(-1);break;
-      case "ArrowUp": focus=elements[Math.max(0,i-1)];break;
+      case "ArrowUp": focus=(i===0 && searchField.current) || elements[Math.max(0,i-1)];break;
       case "ArrowDown": focus=elements[Math.min(elements.length-1,i+1)];break;
       case "ArrowLeft":
         if (e.target===header && header.getAttribute("aria-expanded")==="true") header.click();
@@ -152,8 +175,10 @@ export function TopicPanel({
     </div>
     {searching && <div className="tp-search">
       <input type="search" aria-label="주제명 또는 대화 제목" placeholder="주제명 또는 대화 제목" value={query}
-        ref={node=>{if(node && focusSearchOnOpen.current){focusSearchOnOpen.current=false;node.focus();}}}
-        onChange={e=>{setQuery(e.currentTarget.value);setFolds(new Map());}} />
+        aria-keyshortcuts="ArrowDown Enter Escape"
+        ref={node=>{searchField.current=node;if(node && focusSearchOnOpen.current){focusSearchOnOpen.current=false;node.focus();}}}
+        onChange={e=>setQuery(e.currentTarget.value)} />
+      {query.trim() && <span aria-hidden="true" className="tp-result-count">{matches.toLocaleString("ko-KR")}건</span>}
       <button type="button" className="tp-tool" aria-label="검색 닫기" onClick={clearSearch}><X aria-hidden size={14} /></button>
     </div>}
     {drafts>0 && <button type="button" className="tp-more" onClick={onList}>목록에서 작성 중인 대화 {drafts}개 보기</button>}

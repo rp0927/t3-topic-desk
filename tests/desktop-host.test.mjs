@@ -528,3 +528,45 @@ test("desktop-lab can still render and open a thread with the original browser p
   await f.click(f.one(".tp-thread"));
   assert.deepEqual(opened,["n"]);
 });
+
+test("temporary topic search never replaces the user's folds, including edits or an empty query",release,async t=>{
+  const f=hostFixture(t);
+  await f.render({active:[row("a",{title:"Alpha"}),row("b",{title:"Bravo"})]});
+  const search=()=>f.one('[aria-label="주제와 대화 제목 검색"]');
+  const header=()=>f.one(".tp-heading");
+  if(header().getAttribute("aria-expanded")==="true") await f.click(header());
+  assert.deepEqual(f.rows(),[]);
+  await f.click(search());
+  await f.query("Alpha");
+  assert.deepEqual(f.rows(),["e:a"]);
+  await f.click(header());
+  assert.deepEqual(f.rows(),[]);
+  await f.query("Bravo");
+  assert.deepEqual(f.rows(),["e:b"]);
+  await f.query("");
+  assert.deepEqual(f.rows(),[]);
+  await f.query("Alpha");
+  await f.press("Escape",f.one(".tp-search input"));
+  assert.deepEqual(f.rows(),[]);
+  assert.ok(f.document.activeElement===search());
+});
+
+test("topic search shows its own match count and moves focus without opening or composing",release,async t=>{
+  const f=hostFixture(t);
+  await f.render({active:[row("a",{title:"결제 확인"}),row("b",{title:"브랜드 문서"})]});
+  await f.click(f.one('[aria-label="주제와 대화 제목 검색"]'));
+  const input=f.one(".tp-search input");
+  await f.query("결제");
+  assert.equal(f.one(".tp-result-count")?.textContent,"1건");
+  await f.fire(input,"keydown",{key:"Enter",isComposing:true});
+  assert.ok(f.document.activeElement===input);
+  await f.press("ArrowDown",input);
+  assert.ok(f.document.activeElement===f.one(".tp-thread"));
+  await f.press("ArrowLeft",f.one(".tp-thread"));
+  await f.press("ArrowUp",f.one(".tp-heading"));
+  assert.ok(f.document.activeElement===input);
+  await f.press("Enter",input);
+  assert.ok(f.document.activeElement===f.one(".tp-thread"));
+  await f.query("일치하는 대화 없음");
+  assert.equal(f.one(".tp-result-count")?.textContent,"0건");
+});

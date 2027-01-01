@@ -99,8 +99,8 @@
       </nav>
     </div>
 
-    <main class="workspace">
-      <aside class="queue" aria-labelledby="queue-heading">
+    <main class="workspace" id="desk-panes">
+      <aside class="queue" id="desk-queue" aria-labelledby="queue-heading">
         <div class="queue-tools">
           <h2 id="queue-heading" class="sr-only">대화와 작업 목록</h2>
           <div class="search-tools">
@@ -108,10 +108,11 @@
             <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
             <input type="search" id="search" aria-label="대화 제목, 그룹, 모델, 환경, 대화 ID 검색" aria-keyshortcuts="Meta+f Control+f" placeholder="제목, 모델, 환경, ID 검색" autocomplete="off" spellcheck="false">
             <kbd aria-hidden="true">⌘F</kbd>
+            <span id="match-count" role="status"></span>
           </label>
           <button id="fold-children" type="button" class="icon-button" aria-label="하위 접기" aria-controls="threads" aria-expanded="true" hidden><svg class="icon" aria-hidden="true"><use href="#i-fold"/></svg></button>
           </div>
-          <div class="scope-line"><span id="match-count" class="meta"></span><span id="family-state" role="status"></span></div>
+          <div class="scope-line"><span id="family-state" role="status"></span></div>
           <div class="fetch-more">
             <button class="link-button" type="button" id="load-older" hidden>이전 대화 더 보기</button>
             <button class="link-button" type="button" id="load-families" hidden>하위 작업 더 찾기</button>
@@ -125,6 +126,21 @@
         </div>
       </aside>
 
+      <div id="width-toggle" role="separator" aria-orientation="vertical" tabindex="0"
+        aria-controls="desk-queue" aria-label="목록 너비" aria-describedby="width-help"
+        title="목록 너비 · 끌어서 조절하거나 클릭해서 설정" aria-valuemin="264" aria-valuenow="324" aria-valuemax="520">
+        <span class="grip" aria-hidden="true"></span>
+      </div>
+      <span class="sr-only" id="width-help">좌우 방향키로 조절, Enter로 기본 너비, 스페이스로 세부 설정</span>
+      <section id="width-panel" class="peek" aria-labelledby="width-heading" hidden>
+        <div class="section-heading"><h3 id="width-heading">목록 너비</h3>
+          <button type="button" id="width-close" class="icon-button" aria-label="목록 너비 닫기"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <input id="width-range" type="range" min="264" max="520" step="1" aria-label="목록 너비 조절">
+        <div class="width-actions"><output id="width-value" for="width-range"></output>
+          <button type="button" id="width-reset" class="link-button">기본 너비로</button>
+        </div>
+      </section>
       <section class="conversation" aria-label="선택한 대화">
         <div id="no-selection" class="empty">
           <svg class="icon" aria-hidden="true"><use href="#i-all"/></svg>
@@ -137,6 +153,7 @@
             <div class="subject">
               <div class="subject-heading"><h2 id="detail-title" tabindex="-1"></h2><span class="state" id="detail-state"></span></div>
               <div class="detail-meta">
+                <button id="return-location" type="button" class="link-button" aria-keyshortcuts="Alt+ArrowLeft" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg><span id="return-label">이전 보기</span></button>
                 <button type="button" id="parent-thread" class="link-button" hidden>상위 대화</button>
                 <button type="button" class="link-button" id="detail-project" title="이 프로젝트의 대화만 보기">프로젝트 보기</button>
                 <span class="model-label"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><span id="detail-model"></span></span>
