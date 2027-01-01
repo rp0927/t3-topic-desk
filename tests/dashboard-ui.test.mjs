@@ -673,3 +673,139 @@ test("a poll keeps result buttons in place and requesting older history increase
   assert.notEqual(id("task-list").querySelector("button"),first);
   assert.match(id("task-list").textContent,/실행 중/);
 });
+
+test("the reading area owns the app width, with IDs and provider details available on demand",async()=>{
+  const data=inventory(["east"]);
+  const {id,doc,rows}=await dashboard(data);
+  assert.equal(id("quota-panel").hidden,true);
+  assert.equal(id("identity-panel").hidden,true);
+  assert.equal(id("match-count").textContent,"");
+  assert.equal(id("reply-hint").hidden,true);
+  assert.equal(id("quota-toggle").getAttribute("aria-expanded"),"false");
+  assert.equal(id("quota-toggle").dataset.state,"exhausted");
+  assert.match(id("quota-badge").textContent,/소진/);
+  id("quota-toggle").click();
+  assert.equal(id("quota-panel").hidden,false);
+  assert.equal(id("quota-toggle").getAttribute("aria-expanded"),"true");
+  assert.match(id("quotas").textContent,/east 주간/);
+  id("quota-close").key("Escape");
+  assert.equal(id("quota-panel").hidden,true);
+  assert.equal(doc.activeElement,id("quota-toggle"));
+  id("identity-toggle").click();
+  assert.equal(id("identity-panel").hidden,false);
+  assert.match(id("detail-identity").textContent,/east.*thread:one/);
+  id("identity-close").click();
+  assert.equal(doc.activeElement,id("identity-toggle"));
+  assert.equal(rows()[0].dataset.tone,"running");
+  assert.ok(id("manager").closest(".toolbar"));
+  assert.ok(id("new").closest(".toolbar"));
+});
+
+test("priority signals, quota warnings and the selected scope remain specific",async()=>{
+  const data=inventory();
+  data.threads[0].status="approval";
+  data.threads[1].status="failed";
+  data.quotas[1].windows[0]={...data.quotas[1].windows[0],remainingPercent:0,usedPercent:99.8};
+  const {id,rows,choose,orders}=await dashboard(data);
+  assert.equal(rows()[0].dataset.tone,"decision");
+  assert.equal(rows()[1].dataset.tone,"issue");
+  assert.equal(id("reply").hidden,true);
+  assert.equal(id("reply-hint").hidden,false);
+  assert.match(id("reply-hint").textContent,/승인/);
+  assert.equal(id("open").disabled,false);
+  assert.equal(id("quota-toggle").dataset.state,"exhausted");
+  choose(id("project"),"west:p1");
+  assert.notEqual(id("quota-toggle").dataset.state,"exhausted");
+  assert.equal(id("match-count").textContent,"");
+  assert.equal(orders("dispatch").length,0);
+});
+
+test("a quick filter toggles off, leaves search intact, and counts only matches",async()=>{
+  const data=inventory(["east"]);
+  data.threads.push(thread("east","other",{title:"새 작업",status:"failed"}));
+  const {id,rows}=await dashboard(data);
+  const failed=id("stats").querySelectorAll("button").find(x=>x.dataset.filter==="issue");
+  failed.click();
+  assert.equal(rows().length,1);
+  assert.equal(failed.getAttribute("aria-pressed"),"true");
+  id("search").value="새 작업";
+  id("search").emit("input");
+  failed.click();
+  assert.equal(failed.getAttribute("aria-pressed"),"false");
+  assert.equal(id("search").value,"새 작업");
+  assert.match(id("match-count").textContent,/1/);
+  assert.equal(rows()[0].dataset.threadId,"east:other");
+});
+
+test("the tree does not repeat all children in the reader unless the user opens it",async()=>{
+  const data=inventory(["east"]);
+  const root=data.threads[0];
+  root.title="출시 점검";
+  data.threads.push(thread("east","child",{title:"결제 점검",childKind:"worker",parentThreadId:root.threadId,status:"completed"}));
+  const {id,rows}=await dashboard(data);
+  id("view-tasks").click();
+  assert.equal(rows().length,2);
+  assert.equal(id("tasks").hidden,false);
+  assert.equal(id("tasks").open,false);
+  assert.equal(rows()[0].querySelector(".branch-value").textContent,"1/1");
+  rows()[1].click();
+  id("parent-thread").click();
+  assert.equal(id("tasks").open,true);
+});
+
+test("one small trailing page is included, with no automatic retry or unbounded traversal",async()=>{
+  for (const [remaining,failed,expected] of [[3,0,2],[24,0,2],[25,0,1],[4,1,1],[0,0,1]]) {
+    const data=inventory(["east"]);
+    data.familyRemaining={"east:p1":24+remaining};
+    const {id,orders}=await dashboard(data,{families:()=>({checked:24,remaining,failed})});
+    id("view-tasks").click();
+    await microtasks(80);
+    assert.equal(orders("families").length,expected);
+  }
+});
+
+test("unambiguous projects use a short name in the picker and IDs stay reachable in details",async()=>{
+  const data=inventory(["east"]);
+  const {id}=await dashboard(data);
+  assert.equal(id("project").options.at(-1).textContent,"테스트");
+  assert.ok(id("identity-panel").hidden);
+  id("identity-toggle").click();
+  assert.match(id("detail-identity").textContent,/east/);
+  id("quota-toggle").click();
+  assert.equal(id("identity-panel").hidden,true);
+  assert.equal(id("quota-panel").hidden,false);
+  id("search").focus();
+  assert.equal(id("quota-panel").hidden,true);
+});
+
+test("status controls omit empty choices but preserve a selected status as its last item finishes",async()=>{
+  const data=inventory(["east"]);
+  const {id,rows,doc}=await dashboard(data);
+  const filter=key=>id("stats").querySelectorAll("button").find(n=>n.dataset.filter===key);
+  assert.deepEqual(["issue","decision","idle","completed"].map(key=>filter(key).hidden),[true,true,true,true]);
+  filter("running").click();
+  data.threads[0].status="completed";
+  id("refresh").click();
+  await microtasks(40);
+  assert.equal(rows().length,0);
+  assert.equal(filter("running").hidden,false);
+  assert.equal(filter("completed").hidden,false);
+  filter("running").focus();
+  filter("running").click();
+  assert.equal(filter("running").hidden,true);
+  assert.equal(doc.activeElement,filter("all"));
+  assert.equal(rows().length,1);
+});
+
+test("switching between new drafts with no active conversation keeps the composer accessible",async()=>{
+  const data=inventory(["east"]);
+  data.threads=[];
+  const {doc,id}=await dashboard(data);
+  id("manager").click();
+  assert.equal(doc.documentElement.dataset.pane,"reading");
+  id("new").click();
+  assert.equal(doc.documentElement.dataset.pane,"reading");
+  assert.equal(id("new-editor").hidden,false);
+  id("new-editor").querySelector("button").click();
+  assert.equal(doc.documentElement.dataset.pane,"list");
+});

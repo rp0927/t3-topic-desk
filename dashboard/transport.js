@@ -35,6 +35,7 @@ export function mountSurface(host, template, styles, hooks) {
     }
   };
   const local = {
+    matchMedia:query=>owner.defaultView.matchMedia(query),
     t3Desk: Object.freeze({
       call(method,params={}) {
         if(signal.aborted || !["snapshot","detail","open","dispatch","close","reconcile","families","older"].includes(method))

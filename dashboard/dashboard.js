@@ -17,7 +17,7 @@ export function startDashboard(document, window) {
   // buttons as the list grows. The same keyboard endpoints remain reachable.
   const pageSize=100;
   const state = {
-    rowLimit:pageSize, renderDay:"",
+    rowLimit:pageSize, renderDay:"", panel:null,
     view:"chats", folded:false, parents:new Map(), children:new Map(), depths:new Map(),
     familyScope:null, familyRequest:null, familyResult:null, olderBusy:false,
     data: null, projects: new Map(), threads: new Map(), scope: "", filter: "all",
@@ -74,7 +74,8 @@ export function startDashboard(document, window) {
   function projectLabel(project) {
     const name = text(project.title) || "제목 없는 프로젝트";
     const duplicate = !project.environmentId || state.projectCounts.get(projectGroup(project)) > 1;
-    return [name, environmentName(project), duplicate && shortId(project.id)].filter(Boolean).join(" · ");
+    const sameName=[...state.projects.values()].some(p=>p.id!==project.id && fold(p.title)===fold(name));
+    return sameName || duplicate ? [name,environmentName(project),duplicate && shortId(project.id)].filter(Boolean).join(" · ") : name;
   }
 
   function threadIdentity(thread, full = false) {
@@ -198,6 +199,43 @@ export function startDashboard(document, window) {
     if (message) panel.parentElement.scrollTop = panel.parentElement.scrollHeight;
   }
 
+  function closePanel(refocus=false) {
+    if (!state.panel) return;
+    const key=state.panel;
+    state.panel=null;
+    byId(key+"-panel").hidden=true;
+    const trigger=byId(key+"-toggle");
+    trigger.setAttribute("aria-expanded","false");
+    if(refocus) trigger.focus({preventScroll:true});
+  }
+
+  function togglePanel(key) {
+    const previous=state.panel;
+    closePanel();
+    if(previous===key) return;
+    state.panel=key;
+    byId(key+"-toggle").setAttribute("aria-expanded","true");
+    byId(key+"-panel").hidden=false;
+    byId(key+"-close").focus({preventScroll:true});
+  }
+
+  function usePane(pane,focus=false) {
+    document.documentElement.dataset.pane=pane;
+    if(!focus || !window.matchMedia?.("(max-width: 760px)").matches) return;
+    const target=pane==="reading" ? byId("detail-title") :
+      byId("threads").querySelector('[aria-current="true"]') || byId("search");
+    target.focus({preventScroll:true});
+    if(pane==="list") target.scrollIntoView({block:"nearest"});
+  }
+
+  // Compact labels are only for scanning. The chooser and confirmation use exact IDs.
+  function modelName(value) {
+    return text(value).replace(/^gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?$/i,(_,v,name)=>
+      "GPT-"+v+(name?" "+name[0].toUpperCase()+name.slice(1):""))
+      .replace(/^claude-(opus|sonnet|haiku)-(\d+)-(\d+)$/i,(_,n,a,b)=>n[0].toUpperCase()+n.slice(1)+" "+a+"."+b)
+      .replace(/^gemini-(\d+)-([a-z]+)$/i,(_,v,n)=>"Gemini "+v+" "+n[0].toUpperCase()+n.slice(1));
+  }
+
   function paintHealth() {
     const failure = state.snapshotError;
     const data = state.data;
@@ -207,6 +245,7 @@ export function startDashboard(document, window) {
     show(byId("connection-label"), failure ? (data ? "갱신 실패" : "연결 안 됨") :
       warnings.length ? "일부 확인 필요" : "연결됨");
     byId("read-at").textContent = data ? dateLabel(data.readAt, "read") + " 조회" : "";
+    byId("refresh").title=["새로고침",byId("connection-label").textContent,byId("read-at").textContent].filter(Boolean).join(" · ");
     show(byId("read-error"), failure ? failure + (data ? " 마지막으로 조회한 내용을 표시합니다." : "") : "");
     byId("warnings").hidden = !warnings.length;
     byId("warning-summary").textContent = "확인이 필요한 항목 " + count(warnings.length) + "건";
@@ -305,7 +344,9 @@ export function startDashboard(document, window) {
     const project = state.projects.get(projectId);
     byId("quota-scope").textContent = project ? projectLabel(project) : projectId ? "프로젝트 연결 끊김" : "전체 프로젝트";
     const rows = [];
-    for (const source of quotaSources(projectId)) {
+    const sources=quotaSources(projectId);
+    let spent=0,unconfirmed=0;
+    for (const source of sources) {
       const section = element("section", "provider");
       const top = element("div", "quota-top");
       const provider = source.displayName || source.driver || "제공자 미확인";
@@ -322,6 +363,7 @@ export function startDashboard(document, window) {
       if (!Number.isFinite(checkedAt)) checked.textContent = "조회 시각 미확인";
       section.append(checked);
       if (!array(source.windows).length) {
+        unconfirmed++;
         section.append(element("p", "window meta", "제공된 한도 정보가 없습니다."));
       }
       for (const windowData of array(source.windows)) {
@@ -332,6 +374,8 @@ export function startDashboard(document, window) {
         const label = windowData.label || windowData.kind || "사용 한도";
         const left = windowData.remainingPercent;
         const valid = Number.isFinite(left) && left >= 0 && left <= 100;
+        if(stale || elapsed || (!valid && !exhausted(windowData))) unconfirmed++;
+        else if(exhausted(windowData)) spent++;
         const line = element("div", "window-top");
         const remainder = !valid ? "미확인" : left === 0 && !exhausted(windowData) ? "1% 미만" : left + "%";
         line.append(element("span", "", label), element("strong", "", remainder));
@@ -358,6 +402,13 @@ export function startDashboard(document, window) {
       rows.push(section);
     }
     if (!rows.length) rows.push(element("p", "meta", "조회된 한도 정보가 없습니다."));
+    const trigger=byId("quota-toggle");
+    const unknown=!sources.length || unconfirmed>0;
+    trigger.dataset.state=spent ? "exhausted" : unknown ? "unknown" : "normal";
+    show(byId("quota-badge"),spent ? "소진 "+count(spent) : "");
+    const notice=spent ? "한도 소진 "+count(spent)+"개 구간" : unknown ? "일부 미확인" : "제공자별 잔여량";
+    trigger.setAttribute("aria-label","사용 한도 · "+notice);
+    trigger.title="사용 한도 · "+notice+" · 조회 기준과 초기화 시각 보기";
     const scroll = root.closest(".rail").scrollTop;
     root.replaceChildren(...rows);
     root.closest(".rail").scrollTop = scroll;
@@ -477,7 +528,13 @@ export function startDashboard(document, window) {
     state.familyScope=scope;
     paintLoaders();
     try {
-      const result=await window.t3Desk.call("families",{projectId:scope});
+      let result=await window.t3Desk.call("families",{projectId:scope});
+      // A small remaining page can finish in the same visit. Keep larger
+      // inventories explicit, and never loop, retry errors or cross a scope.
+      if (!state.closing && !document.hidden && state.view!=="chats" && state.scope===scope &&
+          result?.checked>0 && result.failed===0 && result.remaining>0 && result.remaining<=24) {
+        result=await window.t3Desk.call("families",{projectId:scope});
+      }
       if (!state.closing && state.scope===scope) state.familyResult=result;
     } catch {
       if (state.scope===scope) state.familyResult={failed:1};
@@ -507,12 +564,13 @@ export function startDashboard(document, window) {
     if (!Object.hasOwn(viewLabels,view) || !state.data) return;
     const previous=current();
     state.view=view;
+    usePane("list");
     state.folded=false;
     state.filter="all";
     byId("search").value="";
     const parent = view==="chats" && isWorker(previous) ? state.parents.get(previous.threadId) : null;
     applyFilters(false,parent && !isWorker(parent) ? parent : null);
-    byId("tasks").open=view==="tasks" && !state.editors.size;
+    byId("tasks").open=false;
     if (view!=="chats" && (state.familyScope !== state.scope || state.data?.familyRemaining?.[state.scope])) loadFamilies();
     byId("threads").querySelector('[aria-current="true"]')?.scrollIntoView({block:"nearest"});
   }
@@ -550,28 +608,46 @@ export function startDashboard(document, window) {
       totals[key]++;
     }
     const unknown = !state.projects.size || (state.scope && !state.projects.has(state.scope));
-    for (const node of byId("stats").querySelectorAll("button")) {
+    const buttons = [...byId("stats").querySelectorAll("button")];
+    const focused = document.activeElement;
+    for (const node of buttons) {
       const filter = node.dataset.filter;
+      // Preserve the escape route if a live refresh empties the selected filter.
+      node.hidden = !unknown && filter !== "all" && filter !== state.filter && totals[filter] === 0;
       node.querySelector("strong").textContent = unknown ? "—" : count(totals[filter]);
       node.setAttribute("aria-pressed", String(filter === state.filter));
+      node.dataset.present=String(!unknown && totals[filter]>0);
+      if(filter==="all") node.setAttribute("aria-label","모든 상태 보기");
       node.disabled = Boolean(unknown);
+    }
+    if (buttons.includes(focused) && focused.hidden) {
+      buttons.find(node => node.dataset.filter === state.filter)?.focus({preventScroll:true});
     }
   }
 
   function createRow(thread) {
-    const node = button("", "thread", () => selectThread(state.threads.get(node.dataset.threadId)));
+    const node = button("", "thread", () => {
+      const target=state.threads.get(node.dataset.threadId);
+      if (!target) return;
+      selectThread(target);
+      usePane("reading",true);
+    });
     node.dataset.threadId = thread.threadId;
     const meta = element("span", "thread-meta");
-    meta.append(element("span", "state"), element("span", "thread-context"), stamp(null));
+    meta.append(element("span", "state"), element("span", "thread-context"));
     const identity = element("span", "thread-identity");
     identity.append(element("span", "thread-environment"), element("span", "thread-id"));
-    node.append(element("span","thread-parent"),element("span","thread-title"),identity,meta,element("span","thread-family"));
+    const branch=element("span","branch-count");
+    branch.append(icon("branch"),element("span","branch-value"));
+    node.append(element("span","thread-parent"),element("span","thread-title"),stamp(null),identity,meta,element("span","thread-family sr-only"),branch);
     return node;
   }
 
   function updateRow(node, thread, selected) {
     const name = titleOf(thread);
     const label = node.querySelector(".thread-title");
+    const tone=phase(thread)[0];
+    if(node.dataset.tone!==tone) node.dataset.tone=tone;
     const depth=state.depths.get(thread.threadId) || 0;
     const indent=String(Math.min(3,depth));
     if (node.dataset.depth!==indent) node.dataset.depth=indent;
@@ -585,16 +661,27 @@ export function startDashboard(document, window) {
     const summary=taskSummary(thread);
     if (family.textContent!==summary) family.textContent=summary;
     if (family.hidden!==!summary) family.hidden=!summary;
+    const branch=node.querySelector(".branch-count");
+    if(branch.hidden!==!summary) branch.hidden=!summary;
+    if(summary && branch.title!==summary) {
+      branch.title=summary;
+      branch.setAttribute("aria-hidden","true");
+      const jobs=state.children.get(thread.threadId);
+      const waiting=jobs.filter(job=>phase(job)[0]==="decision").length;
+      const issues=jobs.filter(job=>phase(job)[0]==="issue").length;
+      const done=jobs.filter(job=>phase(job)[0]==="completed").length;
+      branch.dataset.tone=waiting?"decision":issues?"issue":done===jobs.length?"completed":"running";
+      branch.querySelector(".branch-value").textContent=waiting ? "결정 "+count(waiting) :
+        issues ? "오류·중단 "+count(issues) : count(done)+"/"+count(jobs.length);
+    }
     const duplicate=String(state.duplicateTitles.has(fold(name)));
     if(node.dataset.ambiguous!==duplicate) node.dataset.ambiguous=duplicate;
     const meta = node.querySelector(".thread-meta");
     const context = meta.querySelector(".thread-context");
-    const prefix = [thread.snoozed ? "나중에" : "", thread.readOnly && !isWorker(thread) ? "읽기 전용" : "",
-      depth ? "" : childLabel(thread)].filter(Boolean);
-    const info = (isWorker(thread) ?
-      [...prefix,thread.model,(!parent || thread.projectId!==parent.projectId) && projectName(thread.projectId)] :
-      [...prefix, !state.scope ? projectName(thread.projectId) : thread.groupName, thread.model])
-      .filter(Boolean).join(" · ");
+    const prefix=[thread.snoozed && "나중에",!isWorker(thread) && childLabel(thread)].filter(Boolean);
+    const crossProject=parent && thread.projectId!==parent.projectId;
+    const location=!state.scope && state.projects.size>1 && (!parent || crossProject) ? projectName(thread.projectId) : "";
+    const info=[...prefix,location,isWorker(thread) && modelName(thread.model)].filter(Boolean).join(" · ");
     if (label.textContent !== name || Boolean(label.querySelector("svg")) !== Boolean(thread.pinned)) {
       label.replaceChildren(...(thread.pinned ? [icon("pin"), name] : [name]));
     }
@@ -610,11 +697,11 @@ export function startDashboard(document, window) {
     paintPhase(meta.querySelector(".state"), thread);
     if (context.textContent !== info) context.textContent = info;
     const date = thread.updatedAt || thread.createdAt;
-    const time = meta.querySelector("time");
+    const time = node.querySelector("time");
     if (time.dateTime !== (date || "") || time.textContent !== dateLabel(date, "row")) {
       time.replaceWith(stamp(date, "row"));
     }
-    const tooltip=[name,threadIdentity(thread,true),info,summary].filter(Boolean).join("\n");
+    const tooltip=[name,phase(thread)[1],location || projectName(thread.projectId),thread.model,summary].filter(Boolean).join(" · ");
     if (node.title!==tooltip) node.title=tooltip;
     if (node.getAttribute("aria-current")!==String(selected)) node.setAttribute("aria-current",String(selected));
   }
@@ -666,7 +753,7 @@ export function startDashboard(document, window) {
     const left=state.visible.length-shown.length;
     more.hidden=!left;
     more.textContent=left ? "다음 "+count(Math.min(pageSize,left))+"건 보기" : "";
-    byId("match-count").textContent=state.projects.size
+    byId("match-count").textContent=state.projects.size && (left || filtered || (state.folded && !byId("fold-children").hidden))
       ? (left ? count(shown.length)+" / " : "")+count(state.visible.length)+"건 표시" : "";
     state.renderDay=new Date().toDateString();
   }
@@ -706,7 +793,12 @@ export function startDashboard(document, window) {
     const foldButton=byId("fold-children");
     foldButton.hidden=!canFold;
     foldButton.setAttribute("aria-expanded",String(!state.folded));
-    foldButton.textContent=state.folded ? "하위 펼치기" : "하위 접기";
+    const collapseText=state.folded ? "하위 펼치기" : "하위 접기";
+    if(foldButton.title!==collapseText) {
+      foldButton.title=collapseText;
+      foldButton.setAttribute("aria-label",collapseText);
+      foldButton.replaceChildren(icon(state.folded?"unfold":"fold"));
+    }
     state.visible=canFold && state.folded ? tree.filter(row=>!state.depths.get(row.threadId)) : tree;
     const previous = state.selected;
     const stillVisible = state.visible.find(thread => thread.threadId === previous?.threadId);
@@ -722,6 +814,7 @@ export function startDashboard(document, window) {
 
   function selectThread(thread, repaint = true) {
     if (state.selected?.threadId === thread?.threadId) return;
+    if(state.panel==="identity") closePanel();
     closeEditor("reply", false);
     state.selected = thread || null;
     state.detail = null;
@@ -733,7 +826,9 @@ export function startDashboard(document, window) {
     window.t3Desk?.history?.(null);
     byId("messages").replaceChildren();
     byId("messages").scrollTop = 0;
-    byId("tasks").open = state.view==="tasks" && !state.editors.size;
+    // Child rows already occupy the task list. Expand here only on demand
+    // or when returning from a specific result.
+    byId("tasks").open = false;
     byId("latest").hidden = true;
     byId("latest-label").textContent = "최근 답변";
     paintDetailHeader();
@@ -749,10 +844,13 @@ export function startDashboard(document, window) {
     if ((state.view==="chats" && isWorker(target)) || (state.view==="children" && !isWorker(target))) state.view="tasks";
     state.filter = "all";
     byId("search").value = "";
+    const from=current();
     applyFilters(false, target);
+    if(from?.parentThreadId===id && !state.editors.size) byId("tasks").open=true;
     const row = byId("threads").querySelector('[aria-current="true"]');
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest" });
+    usePane("reading",true);
   }
 
   function relatedThread(thread, other) {
@@ -815,8 +913,10 @@ export function startDashboard(document, window) {
       jump.title = titleOf(child) + " · " + threadIdentity(child, true);
       jump.setAttribute("aria-label", jump.textContent + " · " + jump.title);
       const name = [child.projectId !== thread.projectId && projectLabel(state.projects.get(child.projectId)),
-        titleOf(child), child.model, state.duplicateTitles.has(fold(titleOf(child))) && shortId(localId(child))].filter(Boolean).join(" · ");
-      item.append(badge, element("span", "worker-title", name), jump);
+        titleOf(child),state.duplicateTitles.has(fold(titleOf(child))) && shortId(localId(child))].filter(Boolean).join(" · ");
+      const caption=element("span","worker-title",name);
+      caption.title=[titleOf(child),child.model].filter(Boolean).join(" · ");
+      item.append(badge,caption,element("span","worker-model",modelName(child.model)),jump);
       return item;
     });
     const completed = [...workers.values()].filter(child => phase(child)[0] === "completed").length;
@@ -838,7 +938,21 @@ export function startDashboard(document, window) {
     byId("tasks").dataset.complete=String(finishedFraction===100);
     if (byId("tasks").style?.setProperty)
       byId("tasks").style.setProperty("--worker-progress",finishedFraction+"%");
-    byId("tasks-summary").textContent = summary.filter(Boolean).join(" · ");
+    const totals=summary.filter(Boolean).join(" · ");
+    const summaryNode=byId("tasks-summary");
+    const completedText=workers.size ? count(completed)+"/"+count(workers.size)+" 완료" : "";
+    const main=workers.size ? "하위 작업" : "진행 중인 작업";
+    const attention=[...workers.values()].filter(child=>phase(child)[0]==="decision").length;
+    const problems=[...workers.values()].filter(child=>phase(child)[0]==="issue").length;
+    const extra=[attention && "결정 대기 "+count(attention),problems && "오류·중단 "+count(problems),
+      other.length && (workers.size ? "별도 진행 " : "")+count(other.length)+"건",
+      outside && "범위 밖 "+count(outside)+"건"].filter(Boolean).join(" · ");
+    const meter=element("span","worker-meter");
+    summaryNode.dataset.priority=attention?"decision":problems?"issue":"normal";
+    summaryNode.setAttribute("aria-label",[totals,attention&&"결정 대기 "+attention+"건",problems&&"오류·중단 "+problems+"건"].filter(Boolean).join(" · "));
+    meter.hidden=!workers.size;
+    summaryNode.replaceChildren(element("span","sr-only",totals),icon("next"),icon("branch"),
+      element("span","task-caption",main),meter,element("span","task-total",completedText),element("span","task-extra",extra));
     const root = byId("task-list");
     const focusedChild = root.contains(previous) && previous.dataset.childId;
     root.replaceChildren(...children);
@@ -879,8 +993,10 @@ export function startDashboard(document, window) {
     byId("detail-project").title = projectName(thread.projectId) + " 대화만 보기";
     byId("detail-identity").textContent = threadIdentity(thread, true);
     byId("detail-identity").title = byId("detail-identity").textContent;
-    byId("detail-model").textContent = text(thread.model);
+    byId("detail-model").textContent = modelName(thread.model);
     byId("detail-model").title = [thread.providerInstanceId, thread.model].filter(Boolean).join(" · ");
+    byId("detail-engine").textContent=byId("detail-model").title;
+    byId("detail").dataset.tone=phase(thread)[0];
     paintTasks();
     paintDetailNotice();
     syncActions();
@@ -1056,7 +1172,12 @@ export function startDashboard(document, window) {
     byId("close").disabled = !hasBridge() || state.closing || Boolean(state.dispatch);
     byId("open").disabled = !thread?.link || state.opening || Boolean(state.dispatch) || !hasBridge();
     byId("reply").disabled = Boolean(replyProblem(thread)) || blocked;
-    byId("reply-hint").textContent = replyProblem(thread) || "이 대화에 답변, 수정 요청 또는 승인을 보냅니다.";
+    const reasonToRead=replyProblem(thread);
+    show(byId("reply-hint"),reasonToRead);
+    byId("reply").hidden=!!reasonToRead;
+    const decision=thread && phase(thread)[0]==="decision";
+    byId("open-label").textContent=decision ? "확인하기" : "원본 열기";
+    byId("open").setAttribute("aria-label",decision ? "원본 대화 열기 · 결정 대기 확인" : "원본 대화 열기");
     byId("reply-label").textContent = thread && saved("reply", thread.projectId, thread.threadId)
       ? "이어서 작성" : "후속 지시 작성";
     const manager = eligibleProjects("manager");
@@ -1091,6 +1212,7 @@ export function startDashboard(document, window) {
     editor.launch.hidden = false;
     for (const id of ["manager","new"]) byId(id).setAttribute("aria-pressed","false");
     paintQuotas();
+    if (!current() && !state.editors.size) usePane("list");
     if (restoreFocus) {
       syncActions();
       const trigger = byId(editor.mode);
@@ -1212,7 +1334,8 @@ export function startDashboard(document, window) {
     const { mode, projectId, draft } = editor;
     if (mode === "reply") {
       const thread = state.selected;
-      const name = [threadIdentity(thread), projectName(projectId), titleOf(thread), thread.model]
+      const name = [state.duplicateTitles.has(fold(titleOf(thread))) && threadIdentity(thread),
+        projectName(projectId), titleOf(thread)]
         .filter(Boolean).join(" · ");
       editor.target.textContent = name;
       editor.target.title = threadIdentity(thread, true) + "\n" + titleOf(thread);
@@ -1258,15 +1381,18 @@ export function startDashboard(document, window) {
 
   function startEditor(mode) {
     if (byId(mode).disabled) return;
+    closePanel();
     const reply = mode === "reply";
     const slot = reply ? "reply" : "new";
     closeEditor(reply ? "new" : "reply", false);
     const previous = state.editors.get(slot);
     if (previous?.mode === mode) {
+      usePane("reading");
       if (previous.message.disabled) previous.project?.focus(); else focusInput(previous);
       return;
     }
     closeEditor(slot, false);
+    usePane("reading");
     const form = element("form", "editor");
     form.setAttribute("aria-label", modes[mode] + " 작성");
     form.noValidate = true;
@@ -1580,6 +1706,7 @@ export function startDashboard(document, window) {
 
   function selectProject(id) {
     if (id && !state.projects.has(id)) return;
+    usePane("list");
     if (state.scope !== id) {
       closeEditor("new",false);
       state.familyResult=null;
@@ -1690,6 +1817,12 @@ export function startDashboard(document, window) {
       }
       return;
     }
+    if (event.key==="Escape" && state.panel) {
+      event.preventDefault();
+      event.stopPropagation();
+      closePanel(true);
+      return;
+    }
     const modifier = event.metaKey || event.ctrlKey;
     const target = event.target;
     const editor = [...state.editors.values()].find(item => item.form.contains(target));
@@ -1719,6 +1852,8 @@ export function startDashboard(document, window) {
       editor.send.click();
     } else if (event.key.toLowerCase() === "f") {
       event.preventDefault();
+      closePanel();
+      usePane("list");
       byId("search").focus();
       byId("search").select();
     } else if (event.key.toLowerCase() === "n") {
@@ -1731,6 +1866,19 @@ export function startDashboard(document, window) {
     if (!document.documentElement.dataset.t3Theme) {
       document.documentElement.dataset.t3Theme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
+    usePane("list");
+    for(const key of ["identity","quota"]) {
+      byId(key+"-toggle").addEventListener("click",()=>togglePanel(key));
+      byId(key+"-close").addEventListener("click",()=>closePanel(true));
+    }
+    const outside=event=>{
+      const key=state.panel;
+      if (!key || byId(key+"-panel").contains(event.target) || byId(key+"-toggle").contains(event.target)) return;
+      closePanel();
+    };
+    document.addEventListener("pointerdown",outside);
+    document.addEventListener("focusin",outside);
+    byId("list-back").addEventListener("click",()=>usePane("list",true));
     byId("refresh").addEventListener("click", () => refresh(true));
     byId("close").addEventListener("click", () => requestLeave());
     byId("open").addEventListener("click", () => requestLeave(true));
@@ -1784,7 +1932,8 @@ export function startDashboard(document, window) {
     byId("stats").addEventListener("click", event => {
       const trigger = event.target.closest("button[data-filter]");
       if (!trigger || trigger.disabled) return;
-      state.filter = trigger.dataset.filter;
+      state.filter = state.filter===trigger.dataset.filter ? "all" : trigger.dataset.filter;
+      usePane("list");
       applyFilters();
     });
     byId("search").addEventListener("input", event => {
