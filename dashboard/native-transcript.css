@@ -1,0 +1,25 @@
+.td-native-transcript {
+  color:var(--foreground); background:var(--background); height:100%; min-height:0;
+  width:100%; max-width:100%; overflow:auto; overscroll-behavior:contain; user-select:text;
+  padding:0 clamp(14px,2vw,28px); scrollbar-gutter:stable; overflow-anchor:none;
+  font-family:var(--font-sans,system-ui); font-variant-numeric:normal; word-break:normal;
+}
+.td-native-transcript .td-content { padding:20px 0 28px; }
+.td-native-transcript .td-content > article + article { margin-top:1.125rem; }
+.td-native-transcript .td-meta { color:var(--muted-foreground); font-size:12px; }
+.td-native-transcript .td-meta button { min-width:26px; min-height:26px; }
+.td-native-transcript .td-note { color:var(--muted-foreground); font-weight:550; margin-bottom:6px; font-size:12px; }
+.td-native-transcript .td-live .td-note { display:flex; align-items:center; gap:6px; }
+.td-native-transcript .td-live .td-note::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--info-foreground,currentColor); }
+.td-native-transcript .td-safe-text { white-space:pre-wrap;overflow-wrap:anywhere; }
+.td-native-transcript .td-safe-text span { display:block; font-size:12px; color:var(--muted-foreground); }
+.td-native-transcript [data-td-folded="true"] { max-height:13.5rem; overflow:hidden; mask-image:linear-gradient(#000 78%,transparent); }
+.td-native-transcript :is(.td-earlier,.td-expand,.td-attachment) { font-size:12px; min-height:30px; border-radius:8px; cursor:pointer; padding:4px 10px; font-weight:500; }
+.td-native-transcript .td-earlier { display:block; margin:0 auto 1rem; border:1px solid var(--border); }
+.td-native-transcript .td-attachment { margin-bottom:4px; text-decoration:underline; }
+.td-native-transcript .td-empty { display:grid;gap:16px; text-align:center; color:var(--muted-foreground); padding:18% 0; font-size:13px; }
+.td-native-transcript :is(.td-earlier,.td-expand,.td-attachment):hover { background:var(--muted); }
+.td-native-transcript :is(img,video,svg) { max-width:100%; }
+.td-native-transcript :is(.chat-markdown,pre) { min-width:0;max-width:100%; }
+.td-native-transcript :is(pre,.chat-markdown table) { overscroll-behavior-inline:contain; }
+.td-native-transcript:focus-visible { outline:2px solid var(--ring);outline-offset:-2px; }

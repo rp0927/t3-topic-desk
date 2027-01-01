@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Topic Desk · 작업 대시보드</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="4" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/></symbol>
+    <symbol id="i-project" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 2h18"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 10a8.7 8.7 0 0 0-14.9-4L3 9m0-6v6h6M3.5 14a8.7 8.7 0 0 0 14.9 4l2.6-3m0 6v-6h-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-all" viewBox="0 0 24 24"><path d="M6 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4v-4ZM7.5 8h9m-9 4h5"/></symbol>
+    <symbol id="i-running" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+    <symbol id="i-decision" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-completed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-issue" viewBox="0 0 24 24"><path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3L10.3 4ZM12 9v4m0 3.8v.2"/></symbol>
+    <symbol id="i-idle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9v6m5-6v6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-latest" viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6M5 21h14"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M13 3h8v8M21 3 10 14"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="M10 5 3 12l7 7v-4c6 0 9 1 11 5 0-8-3.5-11-11-11V5Z"/></symbol>
+    <symbol id="i-manager" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5" rx="1.2"/><rect x="2" y="16" width="6" height="6" rx="1.2"/><rect x="16" y="16" width="6" height="6" rx="1.2"/><path d="M12 7v4M5 16v-5h14v5"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 8 4 4-4 4m6 0h4"/></symbol>
+    <symbol id="i-quota" viewBox="0 0 24 24"><path d="M3.8 18a9.5 9.5 0 1 1 16.4 0ZM12 4v3M4 9l2.5 1.5M20 9l-2.5 1.5M12 15l3-5"/><circle cx="12" cy="15" r="1"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 4 21 12 3 20l2-8-2-8Zm2 8h16"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="m9 4 11 11m-9-9-5 7-3 1 7 7 1-3 7-5M7 17l-4 4"/></symbol>
+  </svg>
+
+  <div class="desk">
+    <header class="toolbar">
+      <div class="brand"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><h1>Topic Desk <span>작업 대시보드</span></h1></div>
+      <label class="project-picker">
+        <svg class="icon" aria-hidden="true"><use href="#i-project"/></svg>
+        <span class="sr-only">조회할 프로젝트</span>
+        <select id="project" disabled><option value="">프로젝트 조회 중</option></select>
+      </label>
+      <div class="connection" id="connection">
+        <span id="connection-label" role="status">연결 확인 중</span>
+        <span id="read-at"></span>
+      </div>
+      <button id="refresh" type="button" class="icon-button" title="새로고침" aria-label="새로고침">
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+      </button>
+      <button id="close" type="button" class="quiet" aria-label="대시보드 닫기" aria-keyshortcuts="Escape" title="대시보드 닫기 (Esc)">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>닫기
+      </button>
+    </header>
+
+    <div class="notices">
+      <div id="read-error" class="notice error" role="alert" hidden></div>
+      <details id="warnings" class="notice warning" hidden>
+        <summary id="warning-summary"></summary><ul id="warning-list"></ul>
+      </details>
+      <div id="outcome" class="notice" role="status" hidden>
+        <span id="outcome-text"></span>
+        <button id="outcome-view" type="button" class="link-button" hidden>대화 보기</button>
+        <button id="outcome-dismiss" type="button" class="icon-button" aria-label="알림 닫기">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <nav class="stats" id="stats" aria-label="프로젝트 현황 및 대화 상태 필터">
+      <button type="button" data-filter="all" aria-pressed="true" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-all"/></svg><span id="scope-label">전체 대화</span><strong>—</strong>
+      </button>
+      <button type="button" data-filter="running" aria-pressed="false" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-running"/></svg>실행 중<strong>—</strong>
+      </button>
+      <button type="button" data-filter="decision" aria-pressed="false" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-decision"/></svg>결정 대기<strong>—</strong>
+      </button>
+      <button type="button" data-filter="idle" aria-pressed="false" title="실행·응답·연결 대기, 정리된 대화 및 상태 미확인" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-idle"/></svg>대기<strong>—</strong>
+      </button>
+      <button type="button" data-filter="completed" aria-pressed="false" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-completed"/></svg>완료<strong>—</strong>
+      </button>
+      <button type="button" data-filter="issue" aria-pressed="false" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-issue"/></svg>오류·중단<strong>—</strong>
+      </button>
+    </nav>
+
+    <main class="workspace">
+      <aside class="queue" aria-labelledby="queue-heading">
+        <div class="queue-tools">
+          <h2 id="queue-heading" class="sr-only">대화와 작업 목록</h2>
+          <nav id="views" aria-label="대화와 작업 보기">
+            <button type="button" id="view-chats" aria-pressed="true" title="위임한 하위 작업을 빼고 대화만 표시">전체 대화<strong id="count-chats">—</strong></button>
+            <button type="button" id="view-tasks" aria-pressed="false" title="대화마다 위임한 작업을 그 아래에 표시">전체 작업<strong id="count-tasks">—</strong></button>
+            <button type="button" id="view-children" aria-pressed="false" title="위임한 작업만 모아서 표시">하위 작업<strong id="count-children">—</strong></button>
+          </nav>
+          <label class="search-box">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" id="search" aria-label="대화 제목, 그룹, 모델, 환경, 대화 ID 검색" aria-keyshortcuts="Meta+f Control+f" placeholder="제목, 모델, 환경, ID 검색" autocomplete="off" spellcheck="false">
+            <kbd aria-hidden="true">⌘F</kbd>
+          </label>
+          <div class="scope-line"><span id="match-count" class="meta"></span><span id="family-state" role="status"></span>
+            <button id="fold-children" type="button" class="link-button" aria-controls="threads" aria-expanded="true" hidden>하위 접기</button></div>
+          <div class="fetch-more">
+            <button class="link-button" type="button" id="load-older" hidden>이전 대화 더 보기</button>
+            <button class="link-button" type="button" id="load-families" hidden>하위 작업 더 찾기</button>
+          </div>
+        </div>
+        <div id="threads" tabindex="-1" aria-label="대화 선택" role="group"></div>
+        <button id="load-rows" type="button" class="link-button" aria-controls="threads" hidden>다음 대화 보기</button>
+        <div id="list-empty" class="empty small">
+          <p id="list-empty-text">대화를 불러오는 중입니다.</p>
+          <button type="button" id="reset-filter" class="link-button" hidden>필터와 검색 초기화</button>
+        </div>
+      </aside>
+
+      <section class="conversation" aria-label="선택한 대화">
+        <div id="no-selection" class="empty">
+          <svg class="icon" aria-hidden="true"><use href="#i-all"/></svg>
+          <h2 id="no-selection-title">대화 조회 중</h2>
+          <p id="no-selection-hint">프로젝트와 대화 목록을 불러오고 있습니다.</p>
+        </div>
+        <div id="detail" hidden>
+          <header class="detail-header">
+            <div class="detail-actions">
+              <span class="state" id="detail-state"></span>
+              <span id="detail-flags" class="meta"></span>
+              <button type="button" id="open" class="quiet" title="T3에서 원본 대화 열기" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>원본 대화 열기
+              </button>
+            </div>
+            <h2 id="detail-title"></h2>
+            <div class="detail-identity meta">
+              <span id="detail-identity"></span>
+              <button type="button" class="link-button" id="parent-thread" hidden>상위 대화</button>
+            </div>
+            <div class="detail-meta">
+              <button type="button" class="link-button" id="detail-project" title="이 프로젝트의 대화만 보기">프로젝트 보기</button>
+              <span id="detail-model"></span>
+              <button type="button" id="latest" class="link-button" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-latest"/></svg><span id="latest-label">최근 답변</span>
+              </button>
+            </div>
+          </header>
+          <details id="tasks" hidden>
+            <summary id="tasks-summary"></summary><ul id="task-list"></ul>
+          </details>
+          <div id="detail-notice" class="detail-notice" role="status" hidden>
+            <span id="detail-notice-text"></span>
+            <button type="button" id="retry-detail" class="link-button" hidden>다시 조회</button>
+          </div>
+          <div id="messages" role="region" tabindex="0" aria-label="대화 내용"></div>
+          <footer class="reply-area">
+            <div id="reply-launch">
+              <span class="meta" id="reply-hint"></span>
+              <button type="button" class="primary" id="reply" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg><span id="reply-label">후속 지시 작성</span>
+              </button>
+            </div>
+            <div id="reply-editor" hidden></div>
+          </footer>
+        </div>
+        <div id="new-editor" class="central-editor" hidden></div>
+      </section>
+
+      <aside class="rail" aria-label="새 작업 및 사용 한도">
+        <section class="new-work" aria-labelledby="new-heading">
+          <div class="section-heading"><h2 id="new-heading">새 작업</h2></div>
+          <div id="launchers">
+            <button type="button" id="manager" class="launch" aria-keyshortcuts="Meta+n Control+n" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-manager"/></svg>
+              <span><strong id="manager-label">총괄 실행</strong><small>작업을 나눠 맡기고 결과를 취합합니다.</small></span>
+              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+            </button>
+            <button type="button" id="new" class="launch" aria-keyshortcuts="Meta+Shift+n Control+Shift+n" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-new"/></svg>
+              <span><strong id="new-label">개별 실행</strong><small>모델 하나를 골라 직접 지시합니다.</small></span>
+              <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+            </button>
+            <p id="launch-hint" class="meta" hidden></p>
+          </div>
+        </section>
+        <section class="quotas" aria-labelledby="quota-heading">
+          <div class="section-heading">
+            <h2 id="quota-heading"><svg class="icon" aria-hidden="true"><use href="#i-quota"/></svg>사용 한도</h2>
+            <span class="meta">조회 당시 잔여량</span>
+          </div>
+          <p id="quota-scope" class="meta"></p>
+          <div id="quotas"><p class="meta">사용 한도를 불러오는 중입니다.</p></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <dialog id="leave-dialog" aria-labelledby="leave-heading" aria-describedby="leave-copy">
+    <h2 id="leave-heading">작성 중인 초안이 있습니다</h2>
+    <p id="leave-copy"></p>
+    <div class="leave-actions">
+      <button type="button" class="quiet" id="leave-confirm">초안 버리고 닫기</button>
+      <button type="button" class="primary" id="leave-back" autofocus>돌아가기</button>
+    </div>
+  </dialog>
+</body>
+</html>

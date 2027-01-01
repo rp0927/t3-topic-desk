@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+out/
+build/
+.env
+.env.*
+*.zip
+*.log
+group-plan*.json
+*.local.json
+*.private.json
+/data/

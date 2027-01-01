@@ -1,0 +1,14 @@
+Topic Desk 4.0.0
+
+An independent, unofficial project for T3 Code Desktop 0.1.18.
+Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+
+Plugin source copyright (c) 2027 rp0927. See LICENSE.
+The packaged custom frontend uses source code from T3 Code.
+Copyright (c) 2026 T3 Tools Inc. See LICENSE-T3.
+https://github.com/pingdotgg/t3code/tree/54edf6af83e72fefa86c2977afdd762b9075101c
+
+Upstream names identify the compatible desktop host and its services.
+No trademark rights are granted. The release uses Topic Desk branding.
+Third-party components have their own terms, as recorded in the packaged
+dist/third-party-licenses.json file.

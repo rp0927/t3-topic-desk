@@ -1,0 +1,41 @@
+/* T3 0.1.18 presents each topic in the shelf to which the thread belongs.
+   Keep native row height, disclosure, drag handles, status and action buttons. */
+[data-slot="sidebar-inner"] {
+  --topic-ink: #262823;
+  --topic-subtle: #555950;
+  --topic-focus: #285F9D;
+  --topic-wash: rgba(255, 255, 255, .52);
+}
+.dark [data-slot="sidebar-inner"] {
+  --topic-ink: #F8F7F0;
+  --topic-subtle: #D1D3CA;
+  --topic-focus: #96C4FF;
+  --topic-wash: rgba(255, 255, 255, .065);
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row^="group:"][aria-expanded] {
+  color: var(--topic-ink);
+  font-weight: 640;
+  font-size: .875rem;
+  letter-spacing: -.012em;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row^="group:"][aria-expanded="true"]:not(:hover) {
+  background-color: var(--topic-wash);
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row^="group:"] > span:last-child {
+  color: var(--topic-subtle);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="sidebar-inner"] [data-thread-item] [data-sidebar-row][aria-current="page"] {
+  background-image: linear-gradient(var(--topic-focus), var(--topic-focus));
+  background-size: 3px calc(100% - 10px);
+  background-position: 1px center;
+  background-repeat: no-repeat;
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row^="group:"]:focus-visible,
+[data-slot="sidebar-inner"] [data-thread-item] [data-sidebar-row]:focus-visible {
+  outline: 2px solid var(--topic-focus);
+  outline-offset: -2px;
+}

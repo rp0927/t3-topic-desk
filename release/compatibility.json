@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "releases": [
+    {
+      "version": "0.1.18",
+      "upstream": "54edf6af83e72fefa86c2977afdd762b9075101c",
+      "packageVersion": "0.1.17",
+      "sidebarSha256": "224970c1682a1dfd42028439c88a2000dfbbe3d81c0decf33bbe3e70b38f8cce",
+      "headerSha256": "6425c2fe9c6d78dfab4178b854939a7880acfef119f6947386f262cb0ed5781d"
+    }
+  ]
+}
