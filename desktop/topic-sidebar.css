@@ -39,3 +39,68 @@
   outline: 2px solid var(--topic-focus);
   outline-offset: -2px;
 }
+
+/* T3's native section controls stay 32px tall. The pulse and checked circle
+   sit inside the existing button so the count, chevron and hit area stay native. */
+[data-slot="sidebar-inner"] [data-testid="sidebar-working-header"] {
+  --topic-shelf-fg: #174F90;
+  --topic-shelf-bg: #DFEAF7;
+  --topic-shelf-icon: polygon(0 46%, 22% 46%, 37% 6%, 45% 6%, 62% 74%, 73% 46%, 100% 46%, 100% 58%, 81% 58%, 67% 95%, 58% 95%, 41% 30%, 31% 58%, 0 58%);
+}
+[data-slot="sidebar-inner"] [data-testid="sidebar-settled-header"] {
+  --topic-shelf-fg: #245F50;
+  --topic-shelf-bg: #E0EBE4;
+  --topic-shelf-icon: path(evenodd, "M8 0.5A7.5 7.5 0 1 1 8 15.5A7.5 7.5 0 1 1 8 .5Z M8 2.1A5.9 5.9 0 1 1 8 13.9A5.9 5.9 0 1 1 8 2.1Z M4 8.1L5.2 6.9L7.2 8.9L10.9 5.2L12.1 6.4L7.2 11.3Z");
+}
+.dark [data-slot="sidebar-inner"] [data-testid="sidebar-working-header"] {
+  --topic-shelf-fg: #AAD4FF;
+  --topic-shelf-bg: #27394D;
+}
+.dark [data-slot="sidebar-inner"] [data-testid="sidebar-settled-header"] {
+  --topic-shelf-fg: #A1DCC2;
+  --topic-shelf-bg: #263C34;
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:working"],
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"] {
+  background-color: var(--topic-shelf-bg);
+  color: var(--topic-shelf-fg);
+  font-weight: 670;
+  font-size: .875rem;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+  border-radius: 7px;
+  gap: 7px;
+  padding-inline: 10px 8px;
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:working"]::before,
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  clip-path: var(--topic-shelf-icon);
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:working"] > span:last-of-type,
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"] > span:last-of-type {
+  flex: none;
+  min-width: 23px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+  background-color: color-mix(in srgb, currentColor 11%, transparent);
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:working"]:hover,
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"]:hover {
+  background-color: color-mix(in srgb, var(--topic-shelf-fg) 7%, var(--topic-shelf-bg));
+}
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:working"]:focus-visible,
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"]:focus-visible,
+[data-slot="sidebar-inner"] button[data-sidebar-row="shelf:settled"].text-primary {
+  outline: 2px solid var(--topic-shelf-fg);
+  outline-offset: -2px;
+}

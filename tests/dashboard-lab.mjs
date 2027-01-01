@@ -75,7 +75,7 @@ export async function compileDashboardLab(source,folder) {
     export const scopeThreadRef=(environmentId,threadId)=>({environmentId,threadId}), scopedThreadKey=r=>r.environmentId+":"+r.threadId;
     export const scopeProjectRef=(environmentId,projectId)=>({environmentId,projectId}), scopedProjectKey=r=>r.environmentId+":"+r.projectId;
     export const remainingPercent=w=>100-w.usedPercent;
-    export const formatIso=v=>v;
+    export const formatIso=v=>v, toEpochMillis=v=>Date.parse(v);
     export const ORCHESTRATION_V2_WS_METHODS={getThreadProjection:"read"};
     export const connectionAtomRuntime={};
     export const createEnvironmentRpcCommand=()=>null;
@@ -87,6 +87,7 @@ export async function compileDashboardLab(source,folder) {
         window.workspaceQA.earlier=false;
         return {_tag:"Success",value:true};
       }
+      if(input.fields && window.workspaceQA.checkHistory) return window.workspaceQA.checkHistory(input);
       window.workspaceQA.detail++;
       const row=rows.find(t=>t.id===input.threadId);
       const list=[["user_message","출시 전에 남은 일을 알려줘. 결제 화면 점검은 어디까지 됐어?"],

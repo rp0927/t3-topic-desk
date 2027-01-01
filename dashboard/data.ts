@@ -273,8 +273,8 @@ export function inventory() {
 
 type ScopedQuota=ReturnType<typeof quotaFor> & {environmentId:string;instanceId:string;projectIds:string[]};
 
-export function snapshot() {
-  const {projects,rows}=inventory();
+export function snapshot(list=inventory()) {
+  const {projects,rows}=list;
   const warnings=new Set<string>();
   const quotas=new Map<string,ScopedQuota>();
   const models=new Map<string,Model & {projectIds:string[]}>();

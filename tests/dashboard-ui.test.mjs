@@ -778,6 +778,25 @@ test("unambiguous projects use a short name in the picker and IDs stay reachable
   assert.equal(id("quota-panel").hidden,true);
 });
 
+test("history checks update rows, filter counts and worker summaries without reporting a missing result",async()=>{
+  const data=inventory(["east"]);
+  const parent=data.threads[0];
+  data.threads.push(thread("east","import",{status:"idle",historyResult:"unanswered"}),
+    thread("east","child",{status:"idle",historyResult:"checking",parentThreadId:parent.threadId,childKind:"worker"}));
+  const {id,rows}=await dashboard(data);
+  id("view-tasks").click();await microtasks(40);
+  const filter=key=>id("stats").querySelectorAll("button").find(n=>n.dataset.filter===key);
+  assert.equal(filter("idle").querySelector("strong").textContent,"2");
+  Object.assign(data.threads[2],{status:"completed",historyResult:"no-report"});
+  id("refresh").click();await microtasks(40);
+  assert.equal(filter("idle").querySelector("strong").textContent,"1");
+  assert.equal(filter("completed").querySelector("strong").textContent,"1");
+  filter("completed").click();
+  assert.ok(rows().some(r=>r.textContent.includes("완료 · 결과 없음")));
+  filter("idle").click();
+  assert.ok(rows().some(r=>r.textContent.includes("답변 대기")));
+});
+
 test("status controls omit empty choices but preserve a selected status as its last item finishes",async()=>{
   const data=inventory(["east"]);
   const {id,rows,doc}=await dashboard(data);

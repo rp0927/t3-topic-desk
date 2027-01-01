@@ -1,12 +1,12 @@
 # Topic Desk
 
-**4.2.0 · T3 Code Desktop 0.1.18용 비공식 플러그인** · MIT · 한국어 UI
+**4.2.1 · T3 Code Desktop 0.1.18용 비공식 플러그인** · MIT · 한국어 UI
 
 T3 Tools, Inc.와 제휴하거나 공식 지원을 받는 프로젝트가 아닙니다.
 An independent, unofficial plugin for T3 Code Desktop. Not affiliated with or endorsed by T3 Tools, Inc.
 
-[설치 ZIP 받기](https://github.com/rp0927/t3-topic-desk/releases/download/v4.2.0/Topic-Desk-4.2.0-for-0.1.18.zip) ·
-[처음 쓰는 분께](./readme.txt) · [변경 내역](./CHANGELOG.md) · [릴리스와 체크섬](https://github.com/rp0927/t3-topic-desk/releases/tag/v4.2.0) · [빌드·업데이트](./docs/build.md)
+[설치 ZIP 받기](https://github.com/rp0927/t3-topic-desk/releases/download/v4.2.1/Topic-Desk-4.2.1-for-0.1.18.zip) ·
+[처음 쓰는 분께](./readme.txt) · [변경 내역](./CHANGELOG.md) · [릴리스와 체크섬](https://github.com/rp0927/t3-topic-desk/releases/tag/v4.2.1) · [빌드·업데이트](./docs/build.md)
 
 ## 맡긴 일은 어디까지 끝났을까?
 
@@ -17,6 +17,25 @@ An independent, unofficial plugin for T3 Code Desktop. Not affiliated with or en
 - **다음 일을 맡기려면?** **상위 대화**로 돌아가 **후속 지시 작성**을 누르세요. 새 작업은 **총괄 실행**이나 **개별 실행**으로 시작합니다.
 
 ![예시 데이터로 연 전체 작업. 상위 대화 아래에는 실행 중인 모바일 결제 화면 점검과 완료된 배포 전 점검표 작성이 있다.](./docs/tasks.png)
+
+## 끝난 일이 대기에 남아 있다면
+
+**Settled**는 T3에서 정리한 대화를, 대시보드의 **완료**는 종료가 확인된 작업을 보여 줍니다. 4.2.1부터 실행 ID가 없는 이전 대화도 마지막 답변이나 하위 작업의 종료 기록을 확인해 집계합니다.
+
+| 대시보드 표시 | 확인한 내용 |
+|---|---|
+| **완료 · 결과 없음** | 하위 작업은 끝났고 등록된 결과문이 없습니다. **대화 보기**에서 진행 기록을 읽을 수 있습니다. |
+| **답변 대기** | 마지막 질문에 아직 답변이 없습니다. |
+| **종료 미확인** | 종료 여부를 확인할 수 없어 대기에 남겨 둡니다. **원본 열기**에서 확인할 수 있습니다. |
+
+기본 **목록**의 파란 파형은 **Working**, 초록 체크는 **Settled**입니다. 제목 옆 숫자로 대화 수를 확인하고, 각 구역을 클릭하거나 **Enter** 또는 **Space**로 접고 펼칠 수 있습니다.
+
+<p>
+  <img src="./docs/sidebar-light.png" alt="밝은 테마에서 파란 파형이 있는 Working 구역과 초록 체크가 있는 Settled 구역" width="254">
+  <img src="./docs/sidebar-dark.png" alt="어두운 테마에서 구역 제목과 대화 수 배지가 구분되는 모습" width="254">
+</p>
+
+[하위 작업에서 결과문 유무 확인하기](./docs/worker-status.png) · [종료 상태를 확인하는 방법](./dashboard/bridge.md)
 
 ## 읽던 대화로 바로 돌아오기
 
@@ -95,6 +114,8 @@ An independent, unofficial plugin for T3 Code Desktop. Not affiliated with or en
 <br clear="all">
 
 ## 데이터와 권한
+
+종료 확인은 현재 목록에 보이는 대화 중 실행 ID가 없고 정리된 항목에 한해 T3에서 필요한 내역을 조회합니다. 확인 결과는 대시보드를 연 동안만 기억합니다. 원본 대화와 그룹의 상태는 바꾸지 않습니다.
 
 분류를 위해 대화 원문을 외부 서비스로 보내지 않습니다. 실행을 확정한 지시는 선택한 T3 환경과 모델이 처리합니다. **사용 한도**는 제공자가 보고한 값을 보여 주며 계정의 결제 한도는 바꾸지 않습니다. **전송 결과 미확인**이 보이면 원본과 대기열부터 확인하세요. 같은 요청을 자동으로 다시 보내지 않습니다.
 

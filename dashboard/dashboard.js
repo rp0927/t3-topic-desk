@@ -156,11 +156,15 @@ export function startDashboard(document, window) {
       case "cancelled": return ["issue", "취소됨", 2];
       case "rolled_back": return ["issue", "되돌림", 2];
       case "offline": return ["issue", "연결 끊김", 2];
-      case "idle": case "ready": return ["idle", "대기 중", 4];
+      case "idle": case "ready":
+        if (thread.historyResult === "unanswered") return ["idle", "답변 대기", 3];
+        if (thread.historyResult === "checking") return ["idle", "내역 확인 중", 4];
+        if (thread.historyResult === "unverified") return ["idle", "종료 미확인", 4];
+        return ["idle", "대기 중", 4];
       case "queued": return ["idle", "실행 대기", 3];
       case "waiting": return ["idle", "응답 대기", 3];
       case "connecting": case "reconnecting": return ["idle", "연결 중", 3];
-      case "completed": return ["completed", "완료", 5];
+      case "completed": return ["completed", thread.historyResult === "no-report" ? "완료 · 결과 없음" : "완료", 5];
       default:
         if (thread.settledAt) return ["idle", "정리됨", 5];
         return ["idle", "상태 미확인", 4];
@@ -1206,7 +1210,7 @@ export function startDashboard(document, window) {
       const item = element("li", "worker");
       const badge = element("span", "state");
       paintPhase(badge, child);
-      const jump = button(phase(child)[0] === "completed" ? "결과 보기" : "대화 보기",
+      const jump = button(phase(child)[0] === "completed" && child.historyResult !== "no-report" ? "결과 보기" : "대화 보기",
         "link-button", () => revealThread(child.threadId));
       jump.dataset.childId = child.threadId;
       jump.title = titleOf(child) + " · " + threadIdentity(child, true);
@@ -1922,7 +1926,7 @@ export function startDashboard(document, window) {
   }
 
   const listFields=["threadId","environmentId","localId","projectId","title","status","model","providerInstanceId",
-    "updatedAt","createdAt","settledAt","pinned","snoozed","waitingForInput","parentThreadId","childKind","readOnly","groupName"];
+    "updatedAt","createdAt","settledAt","historyResult","pinned","snoozed","waitingForInput","parentThreadId","childKind","readOnly","groupName"];
   function sameList(data) {
     const old=state.data;
     if (!old || data.threads.length!==old.threads.length || state.renderDay!==new Date().toDateString() ||

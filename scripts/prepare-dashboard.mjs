@@ -54,7 +54,7 @@ export function prepareDashboard(staging) {
   const target={};
   for(const file of ["Dashboard.tsx","command.ts","data.ts","host.css","useDispatch.ts","delivery.ts","dispatch-utils.ts",
       "NativeTranscript.tsx","native-transcript.css","NativeComposer.tsx","native-composer.css",
-      "dashboard.js","transport.js","transport.d.ts","families.ts"]) {
+      "dashboard.js","transport.js","transport.d.ts","families.ts","completion.ts"]) {
     target[file]=regular(join(source,file));
   }
   target["embedded.ts"]="export const dashboardTemplate="+JSON.stringify(embeddedPage())+

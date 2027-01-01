@@ -13,6 +13,7 @@ import {deliveryGuard,deliveryKey} from "./delivery";
 import {hasSettledDelegatedChild} from "@t3tools/client-runtime/state/thread-subagents";
 import {wantedOlderSettledPages} from "@t3tools/client-runtime/state/threads";
 import {familySession} from "./families";
+import {completionSession} from "./completion";
 import {appAtomRegistry} from "~/rpc/atomRegistry";
 import {environmentThreadDetails} from "~/state/threads";
 import {readEnvironment} from "~/state/environments";
@@ -116,6 +117,7 @@ function Workspace({onDismiss}:{onDismiss:()=>void}) {
   const writing=useRef(false);
   const alive=useRef(true);
   const families=useRef(familySession());
+  const completions=useRef(completionSession());
   const [olderRequests,setOlderRequests]=useState(new Map<string,OlderRequest>());
   const shelfInfo=useRef(new Map<string,ShelfInfo>());
   function reportShelf(key:string,info:ShelfInfo) {
@@ -224,10 +226,17 @@ function Workspace({onDismiss}:{onDismiss:()=>void}) {
   async function handle(method:string,params:Params) {
     if(!alive.current) throw Error("대시보드가 닫혔습니다.");
     if(method==="snapshot") {
-      const data=snapshot();
       const list=inventory();
+      const data=snapshot(list);
       const {rows}=list;
       const scope=typeof params.projectId==="string"?params.projectId:"";
+      completions.current.sync(data.threads,list.liveThreads,scope,async (target,field,signal)=>{
+        const result=await transcript({environmentId:target.environmentId,input:{
+          threadId:target.id,fields:[field],acceptPrunedOffWindowMessages:true,omitCheckpointFiles:true
+        }},{signal});
+        if(result._tag!=="Success") throw Error("이전 작업의 종료 상태를 확인하지 못했습니다.");
+        return result.value;
+      },lifetime.current.signal,()=>surface.current?.refresh());
       const selected=shelfInfo.current.get(scope);
       const target=typeof params.threadId==="string" ? list.liveThreads.get(params.threadId) : null;
       const selectedContext=target ? {key:threadKey(target),projectId:target.projectId,
